@@ -280,10 +280,6 @@ function drawTimerItem(it){
   const sc=1+Math.sin(it.pulse)*0.12;
   ctx.save();
   ctx.translate(it.x,it.y);ctx.scale(sc,sc);
-  ctx.shadowColor='rgba(80,180,255,0.9)';ctx.shadowBlur=12;
-  ctx.strokeStyle='#30B0C7';ctx.lineWidth=3;
-  ctx.beginPath();ctx.arc(0,0,it.r+6,0,Math.PI*2);ctx.stroke();
-  ctx.shadowColor='transparent';
   ctx.font=`${it.r*1.6}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.fillText('⏰',0,2);
   ctx.restore();
