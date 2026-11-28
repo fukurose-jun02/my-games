@@ -207,14 +207,16 @@ function drawFrozenMark(c){
 }
 
 // ===== RANK =====
-// img：点数ごとの犬の画像。まだ無いときは dog.png を出す
+// img：点数ごとの犬の画像（元のPNGは games-main/素材/caterpillar-game/）。読めないときは dog.png を出す
 const RANKS=[
-  {min:50,level:5,msg:'僕って天才！',img:'images/result-5.png',color:'#FF2D55'},
-  {min:40,level:4,msg:'めっちゃすごい',img:'images/result-4.png',color:'#FF9500'},
-  {min:30,level:3,msg:'すごい！',img:'images/result-3.png',color:'#34C759'},
-  {min:21,level:2,msg:'いい感じ！',img:'images/result-2.png',color:'#30B0C7'},
-  {min:0, level:1,msg:'もうちょっと頑張れ',img:'images/result-1.png',color:'#5856D6'},
+  {min:50,level:5,msg:'僕って天才！',img:'images/result-5.webp',color:'#FF2D55'},
+  {min:40,level:4,msg:'めっちゃすごい',img:'images/result-4.webp',color:'#FF9500'},
+  {min:30,level:3,msg:'すごい！',img:'images/result-3.webp',color:'#34C759'},
+  {min:21,level:2,msg:'いい感じ！',img:'images/result-2.webp',color:'#30B0C7'},
+  {min:0, level:1,msg:'もうちょっと頑張れ',img:'images/result-1.webp',color:'#5856D6'},
 ];
+// 終わりの画面ですぐ出るように、先に読み込んでおく
+for(const r of RANKS){const im=new Image();im.src=r.img;}
 function rankFor(s){return RANKS.find(r=>s>=r.min);}
 
 // ===== GAME STATE =====
