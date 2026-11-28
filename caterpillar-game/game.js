@@ -336,13 +336,14 @@ function gameLoop(){
     const d=Math.sqrt((player.x-timerItem.x)**2+(player.y-timerItem.y)**2);
     if(d<player.r+timerItem.r){
       freeze=FREEZE_TIME;
+      Sound.se('timer');Sound.setBgmQuiet(true);
       spawnParticles(timerItem.x,timerItem.y,'#30B0C7');
       timerItem=null;nextTimerAt=t+TIMER_EVERY;
     } else if(timerItem.life<=0){
       timerItem=null;nextTimerAt=t+TIMER_EVERY;
     }
   }
-  if(freeze>0) freeze--;
+  if(freeze>0){freeze--; if(freeze===0) Sound.setBgmQuiet(false);}
 
   // Caterpillar update（止まっている間は動かない）
   // ぶつかって移った直後（respawnWait）も、イモムシは止まって待つ
@@ -359,6 +360,7 @@ function gameLoop(){
         spawnParticles(player.x,player.y,'#FF6B6B');
         updateLife();
         if(lives<=0){endGame();return;}
+        Sound.se('hit');
         respawnPlayer();
         break;
       }
@@ -373,6 +375,7 @@ function gameLoop(){
       score++;
       document.getElementById('scoreDisplay').textContent=score;
       spawnParticles(s.x,s.y,'#FFD700');
+      Sound.se('star');
       showFloat(s.x,s.y);
       if(score%10===0&&caterpillars.length<5) caterpillars.push(new Caterpillar());
       return false;
@@ -452,6 +455,7 @@ function startGame(){
   updateLife();
   document.getElementById('overlay').style.display='none';
   gameRunning=true;speedMult=1;t=0;
+  Sound.setBgmQuiet(false);Sound.startBgm();
   gameLoop();
 }
 
@@ -460,6 +464,7 @@ const CAUGHT_WAIT=1500;
 function endGame(){
   gameRunning=false;cancelAnimationFrame(animId);
   keys={};joystickDx=0;joystickDy=0;
+  Sound.stopBgm(0.3);Sound.se('caught');
   const banner=document.getElementById('caughtBanner');
   banner.style.display='flex';
   setTimeout(()=>{banner.style.display='none';showResult();},CAUGHT_WAIT);
@@ -481,6 +486,7 @@ function showResult(){
   document.getElementById('finalScore').textContent=score;
   document.getElementById('newBest').style.display=isNewBest?'':'none';
   document.getElementById('highScoreDisplay').textContent=`ベスト: ${highScore}`;
+  Sound.se(score>=30?'resultHigh':'resultLow');
   showPanel('gameoverPanel');
 }
 
@@ -495,9 +501,11 @@ function pauseGame(){
   if(!gameRunning) return;
   gameRunning=false;cancelAnimationFrame(animId);
   keys={};joystickDx=0;joystickDy=0;
+  Sound.pause();
   showPanel('pausePanel');
 }
 function resumeGame(){
+  Sound.unlock();Sound.resume();Sound.se('start');
   document.getElementById('overlay').style.display='none';
   gameRunning=true;
   gameLoop();
@@ -523,10 +531,28 @@ canvas.addEventListener('touchmove',e=>{
 },{passive:false});
 canvas.addEventListener('touchend',()=>{joystickDx=0;joystickDy=0;});
 
-document.getElementById('startBtn').addEventListener('click',startGame);
+document.getElementById('startBtn').addEventListener('click',()=>{Sound.unlock();Sound.se('start');startGame();});
 document.getElementById('retryBtn').addEventListener('click',()=>{
+  Sound.unlock();Sound.se('start');
   document.getElementById('gameoverPanel').style.display='none';
   startGame();
+});
+// おと あり／なし（遊んでいる最中の右上と、スタート画面の2か所。設定は次に開いたときも覚えている）
+function updateSoundLabels(){
+  const on=!Sound.isMuted();
+  for(const id of ['soundBtn','soundBtn2']) document.getElementById(id).textContent=on?'おと あり':'おと なし';
+}
+for(const id of ['soundBtn','soundBtn2']){
+  document.getElementById(id).addEventListener('click',()=>{
+    Sound.setMuted(!Sound.isMuted());
+    if(!Sound.isMuted()){Sound.unlock();Sound.se('start');}
+    updateSoundLabels();
+  });
+}
+updateSoundLabels();
+// ほかのアプリに切り替えたら、ゲームを止めて音も止める
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){ if(gameRunning) pauseGame(); else Sound.pause(); }
 });
 document.getElementById('pauseBtn').addEventListener('click',pauseGame);
 document.getElementById('resumeBtn').addEventListener('click',resumeGame);
