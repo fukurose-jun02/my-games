@@ -4,26 +4,26 @@
 <script>/* github.io で開かれたときは Cloudflare の同じページへ移動 */ if (location.hostname === "fukurose-jun02.github.io") location.replace("https://my-games.fukuchan-app.workers.dev" + location.pathname.replace(/^\/my-games/, "") + location.search + location.hash);</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>🐶 けいさつけんがにげろ！</title>
+<title>けいさつけんがにげろ！</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="ui">
-  <div class="score-box">⭐ <span id="scoreDisplay">0</span></div>
+  <div class="score-box"><svg class="ico star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5L7 14.3l-5.3-5 7.2-.9z"/></svg><span id="scoreDisplay">0</span></div>
   <div class="ui-right">
-    <button class="home-btn" id="pauseBtn" aria-label="ゲームをやめる">🏠</button>
-    <div class="life-box" id="lifeDisplay">❤️❤️❤️</div>
+    <button class="home-btn" id="pauseBtn" aria-label="ゲームをやめる"><svg class="ico house" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 1.5 11.2l1.3 1.6L4.5 11.4V21h5.5v-6h4v6h5.5v-9.6l1.7 1.4 1.3-1.6z"/></svg></button>
+    <div class="life-box" id="lifeDisplay"></div>
   </div>
 </div>
 <canvas id="gameCanvas"></canvas>
 <div id="caughtBanner" style="display:none"><span>つかまった！</span></div>
 <div id="overlay">
   <div class="panel" id="startPanel">
-    <div class="char-preview">🐶</div>
+    <img class="char-img" src="images/dog.png" alt="">
     <h1>けいさつけんが<br>にげろ！</h1>
-    <div class="sub">⭐をあつめて にじいろイモムシからにげろ！<br>⏰をとると イモムシが しばらく とまるよ</div>
-    <button class="btn" id="startBtn">▶ はじめる</button>
-    <div class="version">v1.3.4</div>
+    <div class="sub">ほしを あつめて にじいろイモムシから にげろ！<br>とけいを とると イモムシが しばらく とまるよ</div>
+    <button class="btn" id="startBtn">はじめる</button>
+    <div class="version">v1.4.0</div>
   </div>
   <div class="panel result-panel" id="gameoverPanel" style="display:none">
     <div class="result-dog-wrap">
@@ -33,7 +33,7 @@
     <div class="rank-msg" id="rankMsg"></div>
     <div class="rank-meter" id="rankMeter"></div>
     <div class="result-score">
-      <span class="result-score-label">あつめた⭐</span>
+      <span class="result-score-label">あつめた ほし</span>
       <span class="score-display" id="finalScore">0</span>
       <span class="result-score-unit">こ</span>
     </div>
@@ -42,10 +42,10 @@
     <button class="btn btn-sub" id="quitBtn">ゲームをやめる</button>
   </div>
   <div class="panel" id="pausePanel" style="display:none">
-    <div class="char-preview">🐶❓</div>
+    <img class="char-img" src="images/result-1.webp" alt="">
     <h1>ゲームを やめる？</h1>
     <div class="sub">やめると ゲームの いちらんに もどるよ</div>
-    <button class="btn" id="resumeBtn">▶ つづける</button>
+    <button class="btn" id="resumeBtn">つづける</button>
     <button class="btn btn-sub" id="quitBtn2">やめる</button>
   </div>
 </div>

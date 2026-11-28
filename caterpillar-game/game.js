@@ -188,10 +188,34 @@ function drawTimerItem(it){
   const sc=1+Math.sin(it.pulse)*0.12;
   ctx.save();
   ctx.translate(it.x,it.y);ctx.scale(sc,sc);
-  ctx.font=`${it.r*1.6}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.fillStyle='#000'; // 前に描いた半透明の色が残ると絵文字も透けるため
-  ctx.fillText('⏰',0,2);
+  drawClock(it.r);
   ctx.restore();
+}
+// 目覚まし時計（絵文字を使わず図形で描く）。原点が時計の中心
+function drawClock(r){
+  ctx.lineCap='round';
+  // 足
+  ctx.strokeStyle='#8E2B22';ctx.lineWidth=r*0.16;
+  ctx.beginPath();ctx.moveTo(-r*0.55,r*0.7);ctx.lineTo(-r*0.8,r*1.0);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(r*0.55,r*0.7);ctx.lineTo(r*0.8,r*1.0);ctx.stroke();
+  // ベル
+  ctx.fillStyle='#F5B700';
+  for(const sx of [-1,1]){ctx.beginPath();ctx.arc(sx*r*0.62,-r*0.78,r*0.36,Math.PI,0);ctx.closePath();ctx.fill();}
+  // 本体と文字盤
+  ctx.fillStyle='#E74C3C';ctx.beginPath();ctx.arc(0,0,r*0.95,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#FFFFFF';ctx.beginPath();ctx.arc(0,0,r*0.72,0,Math.PI*2);ctx.fill();
+  // 針
+  ctx.strokeStyle='#333';ctx.lineWidth=r*0.12;
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-r*0.5);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(r*0.36,r*0.12);ctx.stroke();
+  ctx.fillStyle='#333';ctx.beginPath();ctx.arc(0,0,r*0.1,0,Math.PI*2);ctx.fill();
+}
+// ふち取りした文字（空の上でも読めるように）
+function outlinedText(text,x,y,size,color){
+  ctx.font=`900 ${size}px 'Hiragino Maru Gothic Pro', sans-serif`;
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+  ctx.lineWidth=size*0.28;ctx.strokeStyle='#FFFFFF';ctx.strokeText(text,x,y);
+  ctx.fillStyle=color;ctx.fillText(text,x,y);
 }
 function drawFrozenMark(c){
   // 解ける前の1秒は点滅
@@ -200,11 +224,15 @@ function drawFrozenMark(c){
   ctx.fillStyle='rgba(150,210,255,0.45)';
   for(const s of c.segs){ctx.beginPath();ctx.arc(s.x,s.y,SEG_R,0,Math.PI*2);ctx.fill();}
   const h=c.segs[0];
-  ctx.font='26px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.fillStyle='#000';
-  ctx.fillText('💤',h.x+26,h.y-40+Math.sin(t*0.08)*4);
+  const zy=h.y-40+Math.sin(t*0.08)*4;
+  outlinedText('Z',h.x+22,zy,22,'#5856D6');
+  outlinedText('z',h.x+38,zy-14,16,'#5856D6');
   ctx.restore();
 }
+
+// ===== ICONS（絵文字を使わず図形で描く） =====
+const STAR_SVG='<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5L7 14.3l-5.3-5 7.2-.9z"/></svg>';
+const HEART_SVG='<svg class="ico heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.3C5.4 15.6 1.5 12.1 1.5 7.9 1.5 4.9 3.9 2.6 6.8 2.6c1.9 0 3.7 1 5.2 2.8 1.5-1.8 3.3-2.8 5.2-2.8 2.9 0 5.3 2.3 5.3 5.3 0 4.2-3.9 7.7-10.5 13.4z"/></svg>';
 
 // ===== RANK =====
 // img：点数ごとの犬の画像（元のPNGは games-main/素材/caterpillar-game/）。読めないときは dog.png を出す
@@ -327,23 +355,14 @@ function gameLoop(){
   // Freeze badge
   if(freeze>0){
     ctx.save();
-    const label=`⏰ イモムシ ストップ！ あと${Math.ceil(freeze/60)}びょう`;
-    ctx.font='bold 16px sans-serif';ctx.textAlign='center';
-    const bw=ctx.measureText(label).width+32;
-    ctx.fillStyle='rgba(48,176,199,0.92)';
-    ctx.beginPath();ctx.roundRect(W/2-bw/2,92,bw,32,16);ctx.fill();
-    ctx.fillStyle='white';
-    ctx.fillText(label,W/2,114);
+    outlinedText(`イモムシ ストップ！ あと${Math.ceil(freeze/60)}びょう`,W/2,108,18,'#1E88A8');
     ctx.restore();
   }
 
   // Speed badge
   if(speedMult>1.15){
     ctx.save();
-    ctx.fillStyle='rgba(231,76,60,0.88)';
-    ctx.beginPath();ctx.roundRect(W/2-55,58,110,28,14);ctx.fill();
-    ctx.fillStyle='white';ctx.font='bold 15px sans-serif';ctx.textAlign='center';
-    ctx.fillText(`🔥 SPEED x${speedMult.toFixed(1)}`,W/2,77);
+    outlinedText(`SPEED x${speedMult.toFixed(1)}`,W/2,74,16,'#E74C3C');
     ctx.restore();
   }
 
@@ -352,14 +371,14 @@ function gameLoop(){
 
 function showFloat(x,y){
   const el=document.createElement('div');
-  el.className='float-star';el.textContent='⭐';
+  el.className='float-star';el.textContent='+1';
   el.style.left=x+'px';el.style.top=y+'px';
   document.body.appendChild(el);
   setTimeout(()=>el.remove(),900);
 }
 
 function updateLife(){
-  document.getElementById('lifeDisplay').textContent='❤️'.repeat(Math.max(0,lives));
+  document.getElementById('lifeDisplay').innerHTML=HEART_SVG.repeat(Math.max(0,lives));
 }
 
 function startGame(){
@@ -399,7 +418,7 @@ function showResult(){
   img.style.animation='none';void img.offsetWidth;img.style.animation='';
   document.getElementById('rankMsg').textContent=rank.msg;
   document.getElementById('rankMeter').innerHTML=
-    [1,2,3,4,5].map(i=>`<span class="${i<=rank.level?'on':'off'}">★</span>`).join('');
+    [1,2,3,4,5].map(i=>`<span class="${i<=rank.level?'on':'off'}">${STAR_SVG}</span>`).join('');
   document.getElementById('finalScore').textContent=score;
   document.getElementById('newBest').style.display=isNewBest?'':'none';
   document.getElementById('highScoreDisplay').textContent=`ベスト: ${highScore}`;
@@ -456,3 +475,4 @@ document.getElementById('quitBtn').addEventListener('click',quitGame);
 document.getElementById('quitBtn2').addEventListener('click',quitGame);
 
 drawBackground();
+updateLife();

@@ -13,10 +13,16 @@
   }
   /* スコア・ハートは枠なし。空の上でも読めるよう、文字のまわりに白い影だけ付ける */
   .score-box {
+    display: flex; align-items: center; gap: 6px;
     font-size: 26px; font-weight: 900; color: #1a3a8f;
     text-shadow: 0 0 4px #fff, 0 0 8px #fff;
   }
-  .life-box { font-size: 24px; }
+  .life-box { display: flex; gap: 2px; }
+  .ico { display: block; }
+  .score-box .star { width: 28px; height: 28px; fill: #FFC400; filter: drop-shadow(0 0 2px #fff); }
+  .life-box .heart { width: 26px; height: 26px; fill: #E74C3C; filter: drop-shadow(0 0 2px #fff); }
+  .home-btn .house { width: 30px; height: 30px; margin: auto; fill: #1a3a8f; filter: drop-shadow(0 0 2px #fff); }
+  .char-img { width: 120px; height: 120px; object-fit: contain; display: block; margin: 0 auto 8px; animation: bounce 0.8s infinite alternate; }
   #overlay {
     position: fixed; inset: 0;
     background: rgba(0,0,50,0.6);
@@ -55,7 +61,7 @@
   }
   .version { margin-top: 14px; font-size: 11px; color: #bbb; }
 
-  /* 遊んでいる最中の🏠 */
+  /* 遊んでいる最中の家のボタン */
   .ui-right { display: flex; align-items: center; gap: 8px; }
   .home-btn {
     pointer-events: auto;
@@ -90,9 +96,10 @@
   }
   @keyframes dogPop { from { transform: scale(0.3) rotate(-15deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
   .result-panel .rank-msg { font-size: 30px; margin: 2px 0 4px; }
-  .rank-meter { font-size: 22px; letter-spacing: 4px; margin-bottom: 8px; }
-  .rank-meter .on { color: #FFB800; text-shadow: 0 2px 0 #E08E00; }
-  .rank-meter .off { color: #ddd; }
+  .rank-meter { display: flex; justify-content: center; gap: 4px; margin-bottom: 8px; }
+  .rank-meter .ico { width: 26px; height: 26px; }
+  .rank-meter .on .ico { fill: #FFB800; }
+  .rank-meter .off .ico { fill: #ddd; }
   .result-score { display: flex; align-items: baseline; justify-content: center; gap: 6px; }
   .result-score-label, .result-score-unit { font-size: 15px; font-weight: 900; color: #888; }
   .result-panel .score-display { font-size: 48px; margin-bottom: 0; color: #e74c3c; }
@@ -106,7 +113,8 @@
   .char-preview { font-size: 64px; margin-bottom: 12px; animation: bounce 0.8s infinite alternate; }
   @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-12px); } }
   .float-star {
-    position: fixed; pointer-events: none; font-size: 22px;
+    position: fixed; pointer-events: none; font-size: 22px; font-weight: 900;
+    color: #FFB800; -webkit-text-stroke: 4px #fff; paint-order: stroke fill;
     animation: floatUp 0.9s ease-out forwards; z-index: 50;
   }
   @keyframes floatUp {
