@@ -303,7 +303,7 @@ function gameLoop(){
   if(!gameRunning) return;
   t++;
   speedMult=1+Math.floor(score/10)*0.1;
-  // BGMも早回しにする：ゲームの速さが上がった分の半分だけ、上限1.3倍
+  // BGMも速くする（音の高さはそのままでテンポだけ）：ゲームの速さが上がった分の半分だけ、上限1.3倍
   const bgmRate=Math.min(BGM_RATE_MAX,1+(speedMult-1)*BGM_RATE_FOLLOW);
   if(bgmRate!==lastBgmRate){lastBgmRate=bgmRate;Sound.setBgmRate(bgmRate);}
 

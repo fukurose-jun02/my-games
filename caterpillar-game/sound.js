@@ -1,10 +1,14 @@
 // ===== 音（BGM・効果音） =====
-// Web Audio で鳴らす。BGM はつなぎ目なくくり返し、効果音は重ねて鳴らせる。
+// 効果音は Web Audio で鳴らす（重ねて鳴らせる）。
+// BGM はブラウザの音楽プレーヤー（audio 要素）で鳴らし、Web Audio に通す。
+//   - audio 要素は、速くしても音の高さを変えずにテンポだけ上げられる（preservesPitch）
+//   - Web Audio に通すのは、iPhone では audio 要素の音量をプログラムから変えられないため
+//     （とけいで止まっている間に小さくする・おと なしを効かせる）
 // スマホはボタンを押すまで音を出せないため、ボタンを押したときに Sound.unlock() を呼ぶ。
 // 音の出どころは games-main/素材/caterpillar-game/sounds/出どころ.md
 const Sound = (() => {
+  const BGM_URL = 'sounds/bgm.m4a';
   const FILES = {
-    bgm: 'sounds/bgm.m4a',
     start: 'sounds/se-start.m4a',
     star: 'sounds/se-star.m4a',
     timer: 'sounds/se-timer.m4a',
@@ -16,13 +20,18 @@ const Sound = (() => {
   const VOL = { bgm: 0.45, se: 0.8, quiet: 0.35 }; // quiet：とけいで止まっている間のBGMの大きさ（割合）
   const KEY = 'caterpillar-muted';
 
-  let ctx = null, master, bgmBus, seBus;
-  let buffers = {}, bgm = null, wantBgm = false, muted = false;
-  let waiting = {};
-  let bgmRate = 1; // BGMの再生の速さ（ゲームが速くなると上がる。速くすると音の高さも上がる） // 準備前に鳴らそうとした効果音（準備ができたら、少し遅れてでも鳴らす）
+  let ctx = null, master, bgmBus, seBus, bgmGain;
+  let buffers = {}, waiting = {}; // waiting：準備前に鳴らそうとした効果音（準備ができたら、少し遅れてでも鳴らす）
+  let muted = false, bgmOn = false, bgmRate = 1, stopTimer = null;
   try { muted = localStorage.getItem(KEY) === '1'; } catch (e) {}
 
-  // ページを開いたときに、音のファイルだけ先に読み込んでおく（音を出す準備はボタンを押したとき）
+  // BGM の音楽プレーヤー（ページを開いたときに読み込み始める）
+  const bgmEl = new Audio(BGM_URL);
+  bgmEl.loop = true;
+  bgmEl.preload = 'auto';
+  bgmEl.preservesPitch = true; bgmEl.mozPreservesPitch = true; bgmEl.webkitPreservesPitch = true;
+
+  // 効果音のファイルは、ページを開いたときに先に読み込んでおく（音を出す準備はボタンを押したとき）
   const raw = {};
   for (const [name, url] of Object.entries(FILES)) {
     raw[name] = fetch(url).then(r => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); }).catch(() => null);
@@ -36,13 +45,15 @@ const Sound = (() => {
     master = ctx.createGain(); master.gain.value = muted ? 0 : 1; master.connect(ctx.destination);
     bgmBus = ctx.createGain(); bgmBus.gain.value = VOL.bgm; bgmBus.connect(master);
     seBus = ctx.createGain(); seBus.gain.value = VOL.se; seBus.connect(master);
+    // BGM の音楽プレーヤーの音を Web Audio に通す（1回だけつなげられる）
+    bgmGain = ctx.createGain(); bgmGain.connect(bgmBus);
+    try { ctx.createMediaElementSource(bgmEl).connect(bgmGain); } catch (e) {}
     for (const name of Object.keys(FILES)) {
       raw[name]
         .then(b => b && new Promise((ok, ng) => ctx.decodeAudioData(b, ok, ng)))
         .then(buf => {
           if (!buf) return;
           buffers[name] = buf;
-          if (name === 'bgm' && wantBgm) startBgm();
           if (waiting[name] && performance.now() - waiting[name] < 600) se(name);
           delete waiting[name];
         })
@@ -59,23 +70,28 @@ const Sound = (() => {
     s.buffer = buffers[name]; s.connect(seBus); s.start();
   }
 
+  // ゲームを始めるたびに、曲の頭から流す
   function startBgm() {
-    wantBgm = true;
-    if (!ctx || !buffers.bgm || bgm) return;
-    const src = ctx.createBufferSource(), g = ctx.createGain();
-    src.buffer = buffers.bgm; src.loop = true; src.playbackRate.value = bgmRate;
-    src.connect(g); g.connect(bgmBus); src.start();
-    bgm = { src, g };
+    if (!ctx) return;
+    clearTimeout(stopTimer);
+    bgmOn = true;
+    const t = ctx.currentTime;
+    bgmGain.gain.cancelScheduledValues(t);
+    bgmGain.gain.setValueAtTime(1, t);
+    bgmEl.currentTime = 0;
+    bgmEl.playbackRate = bgmRate;
+    bgmEl.play().catch(() => {});
   }
 
   function stopBgm(fade = 0.3) {
-    wantBgm = false;
-    if (!bgm) return;
-    const { src, g } = bgm, t = ctx.currentTime;
-    bgm = null;
-    g.gain.setValueAtTime(g.gain.value, t);
-    g.gain.linearRampToValueAtTime(0, t + fade);
-    src.stop(t + fade + 0.05);
+    if (!ctx || !bgmOn) return;
+    bgmOn = false;
+    const t = ctx.currentTime;
+    bgmGain.gain.cancelScheduledValues(t);
+    bgmGain.gain.setValueAtTime(bgmGain.gain.value, t);
+    bgmGain.gain.linearRampToValueAtTime(0, t + fade);
+    clearTimeout(stopTimer);
+    stopTimer = setTimeout(() => bgmEl.pause(), (fade + 0.05) * 1000);
   }
 
   // とけいで止まっている間は、BGMを小さくする
@@ -86,14 +102,21 @@ const Sound = (() => {
     bgmBus.gain.setTargetAtTime(q ? VOL.bgm * VOL.quiet : VOL.bgm, t, 0.15);
   }
 
-  // BGMを早回しにする（r＝1が元の速さ）
+  // BGMを速くする（r＝1が元の速さ）。音の高さは変えずにテンポだけ上げる
   function setBgmRate(r) {
     bgmRate = r;
-    if (bgm) bgm.src.playbackRate.setTargetAtTime(r, ctx.currentTime, 0.3);
+    bgmEl.playbackRate = r;
   }
 
-  function pause() { if (ctx && ctx.state === 'running') ctx.suspend(); }
-  function resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); }
+  // 一時停止・再開（BGMの音楽プレーヤーも止める）
+  function pause() {
+    if (bgmOn) bgmEl.pause();
+    if (ctx && ctx.state === 'running') ctx.suspend();
+  }
+  function resume() {
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+    if (bgmOn) bgmEl.play().catch(() => {});
+  }
 
   function setMuted(m) {
     muted = m;
