@@ -292,6 +292,9 @@ function respawnPlayer(){
   respawnWait=RESPAWN_WAIT;
 }
 
+const BGM_RATE_FOLLOW=0.5, BGM_RATE_MAX=1.3;
+let lastBgmRate=1;
+
 // ===== GAME STATE =====
 let score=0,lives=3,highScore=0,gameRunning=false,speedMult=1,animId,t=0;
 let caterpillars=[new Caterpillar()];
@@ -300,6 +303,9 @@ function gameLoop(){
   if(!gameRunning) return;
   t++;
   speedMult=1+Math.floor(score/10)*0.1;
+  // BGMも早回しにする：ゲームの速さが上がった分の半分だけ、上限1.3倍
+  const bgmRate=Math.min(BGM_RATE_MAX,1+(speedMult-1)*BGM_RATE_FOLLOW);
+  if(bgmRate!==lastBgmRate){lastBgmRate=bgmRate;Sound.setBgmRate(bgmRate);}
 
   // Input
   let dx=0,dy=0;
@@ -455,7 +461,7 @@ function startGame(){
   updateLife();
   document.getElementById('overlay').style.display='none';
   gameRunning=true;speedMult=1;t=0;
-  Sound.setBgmQuiet(false);Sound.startBgm();
+  lastBgmRate=1;Sound.setBgmRate(1);Sound.setBgmQuiet(false);Sound.startBgm();
   gameLoop();
 }
 

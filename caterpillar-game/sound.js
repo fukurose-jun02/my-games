@@ -18,7 +18,8 @@ const Sound = (() => {
 
   let ctx = null, master, bgmBus, seBus;
   let buffers = {}, bgm = null, wantBgm = false, muted = false;
-  let waiting = {}; // 準備前に鳴らそうとした効果音（準備ができたら、少し遅れてでも鳴らす）
+  let waiting = {};
+  let bgmRate = 1; // BGMの再生の速さ（ゲームが速くなると上がる。速くすると音の高さも上がる） // 準備前に鳴らそうとした効果音（準備ができたら、少し遅れてでも鳴らす）
   try { muted = localStorage.getItem(KEY) === '1'; } catch (e) {}
 
   // ページを開いたときに、音のファイルだけ先に読み込んでおく（音を出す準備はボタンを押したとき）
@@ -62,7 +63,7 @@ const Sound = (() => {
     wantBgm = true;
     if (!ctx || !buffers.bgm || bgm) return;
     const src = ctx.createBufferSource(), g = ctx.createGain();
-    src.buffer = buffers.bgm; src.loop = true;
+    src.buffer = buffers.bgm; src.loop = true; src.playbackRate.value = bgmRate;
     src.connect(g); g.connect(bgmBus); src.start();
     bgm = { src, g };
   }
@@ -85,6 +86,12 @@ const Sound = (() => {
     bgmBus.gain.setTargetAtTime(q ? VOL.bgm * VOL.quiet : VOL.bgm, t, 0.15);
   }
 
+  // BGMを早回しにする（r＝1が元の速さ）
+  function setBgmRate(r) {
+    bgmRate = r;
+    if (bgm) bgm.src.playbackRate.setTargetAtTime(r, ctx.currentTime, 0.3);
+  }
+
   function pause() { if (ctx && ctx.state === 'running') ctx.suspend(); }
   function resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); }
 
@@ -94,5 +101,5 @@ const Sound = (() => {
     if (master) master.gain.value = m ? 0 : 1;
   }
 
-  return { unlock, se, startBgm, stopBgm, setBgmQuiet, pause, resume, setMuted, isMuted: () => muted };
+  return { unlock, se, startBgm, stopBgm, setBgmQuiet, setBgmRate, pause, resume, setMuted, isMuted: () => muted };
 })();
