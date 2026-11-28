@@ -543,10 +543,17 @@ document.getElementById('retryBtn').addEventListener('click',()=>{
   document.getElementById('gameoverPanel').style.display='none';
   startGame();
 });
-// おと あり／なし（遊んでいる最中の右上と、スタート画面の2か所。設定は次に開いたときも覚えている）
+// 音のオン／オフ（遊んでいる最中の右上と、スタート画面の2か所。設定は次に開いたときも覚えている）
+// スピーカーのアイコンで示す：音ありは音の波、音なしは×印
+const SPEAKER_ON_SVG='<svg class="ico speaker" viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M3 9h4l5-4v14l-5-4H3z"/><path class="line" d="M15.5 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12"/></svg>';
+const SPEAKER_OFF_SVG='<svg class="ico speaker" viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M3 9h4l5-4v14l-5-4H3z"/><path class="line" d="M16 9l6 6M22 9l-6 6"/></svg>';
 function updateSoundLabels(){
   const on=!Sound.isMuted();
-  for(const id of ['soundBtn','soundBtn2']) document.getElementById(id).textContent=on?'おと あり':'おと なし';
+  for(const id of ['soundBtn','soundBtn2']){
+    const b=document.getElementById(id);
+    b.innerHTML=on?SPEAKER_ON_SVG:SPEAKER_OFF_SVG;
+    b.setAttribute('aria-label',on?'おと あり（おすと けす）':'おと なし（おすと だす）');
+  }
 }
 for(const id of ['soundBtn','soundBtn2']){
   document.getElementById(id).addEventListener('click',()=>{
