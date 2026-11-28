@@ -267,6 +267,50 @@ function spawnParticles(x,y,color){
   }
 }
 
+// ===== TIMER ITEM =====
+// 60コマ＝約1秒
+const TIMER_FIRST=600, TIMER_EVERY=900, TIMER_LIFE=480, FREEZE_TIME=300;
+let timerItem=null,nextTimerAt=TIMER_FIRST,freeze=0;
+function spawnTimer(){
+  timerItem={x:70+Math.random()*(W-140),y:110+Math.random()*(H*0.75-160),r:22,life:TIMER_LIFE,pulse:0};
+}
+function drawTimerItem(it){
+  // 消える前の2秒は点滅
+  if(it.life<120&&Math.floor(it.life/6)%2===0) return;
+  const sc=1+Math.sin(it.pulse)*0.12;
+  ctx.save();
+  ctx.translate(it.x,it.y);ctx.scale(sc,sc);
+  ctx.shadowColor='rgba(80,180,255,0.9)';ctx.shadowBlur=20;
+  ctx.fillStyle='rgba(255,255,255,0.95)';
+  ctx.beginPath();ctx.arc(0,0,it.r+6,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#30B0C7';ctx.lineWidth=3;ctx.stroke();
+  ctx.shadowColor='transparent';
+  ctx.font=`${it.r*1.6}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText('⏰',0,2);
+  ctx.restore();
+}
+function drawFrozenMark(c){
+  // 解ける前の1秒は点滅
+  if(freeze<60&&Math.floor(freeze/6)%2===0) return;
+  ctx.save();
+  ctx.fillStyle='rgba(150,210,255,0.45)';
+  for(const s of c.segs){ctx.beginPath();ctx.arc(s.x,s.y,SEG_R,0,Math.PI*2);ctx.fill();}
+  const h=c.segs[0];
+  ctx.font='26px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText('💤',h.x+26,h.y-40+Math.sin(t*0.08)*4);
+  ctx.restore();
+}
+
+// ===== RANK =====
+const RANKS=[
+  {min:50,msg:'僕って天才！',emoji:'🐶👑',color:'#FF2D55'},
+  {min:40,msg:'めっちゃすごい',emoji:'🐶🎉',color:'#FF9500'},
+  {min:30,msg:'すごい！',emoji:'🐶✨',color:'#34C759'},
+  {min:21,msg:'いい感じ！',emoji:'🐶👍',color:'#30B0C7'},
+  {min:0, msg:'もうちょっと頑張れ',emoji:'🐶💦',color:'#5856D6'},
+];
+function rankFor(s){return RANKS.find(r=>s>=r.min);}
+
 // ===== GAME STATE =====
 let score=0,lives=3,highScore=0,gameRunning=false,speedMult=1,animId,t=0;
 let caterpillars=[new Caterpillar()];
@@ -298,11 +342,28 @@ function gameLoop(){
   player.y=Math.max(player.r+55,Math.min(H*0.75,player.y+player.vy));
   if(player.invincible>0) player.invincible--;
 
-  // Caterpillar update
-  for(const c of caterpillars){c.speed=1.8+speedMult*0.5;c.update(player.x,player.y);}
+  // Timer item
+  if(!timerItem&&t>=nextTimerAt) spawnTimer();
+  if(timerItem){
+    timerItem.pulse+=0.08;timerItem.life--;
+    const d=Math.sqrt((player.x-timerItem.x)**2+(player.y-timerItem.y)**2);
+    if(d<player.r+timerItem.r){
+      freeze=FREEZE_TIME;
+      spawnParticles(timerItem.x,timerItem.y,'#30B0C7');
+      timerItem=null;nextTimerAt=t+TIMER_EVERY;
+    } else if(timerItem.life<=0){
+      timerItem=null;nextTimerAt=t+TIMER_EVERY;
+    }
+  }
+  if(freeze>0) freeze--;
 
-  // Collision
-  if(player.invincible===0){
+  // Caterpillar update（止まっている間は動かない）
+  if(freeze===0){
+    for(const c of caterpillars){c.speed=1.8+speedMult*0.5;c.update(player.x,player.y);}
+  }
+
+  // Collision（止まっている間はぶつかっても平気）
+  if(player.invincible===0&&freeze===0){
     for(const c of caterpillars){
       if(c.hits(player.x,player.y,player.r)){
         lives--; player.invincible=120;
@@ -350,8 +411,23 @@ function gameLoop(){
   }
   ctx.globalAlpha=1;
 
-  for(const c of caterpillars) c.draw(ctx);
+  if(timerItem) drawTimerItem(timerItem);
+
+  for(const c of caterpillars){c.draw(ctx);if(freeze>0) drawFrozenMark(c);}
   drawPlayer();
+
+  // Freeze badge
+  if(freeze>0){
+    ctx.save();
+    const label=`⏰ イモムシ ストップ！ あと${Math.ceil(freeze/60)}びょう`;
+    ctx.font='bold 16px sans-serif';ctx.textAlign='center';
+    const bw=ctx.measureText(label).width+32;
+    ctx.fillStyle='rgba(48,176,199,0.92)';
+    ctx.beginPath();ctx.roundRect(W/2-bw/2,92,bw,32,16);ctx.fill();
+    ctx.fillStyle='white';
+    ctx.fillText(label,W/2,114);
+    ctx.restore();
+  }
 
   // Speed badge
   if(speedMult>1.15){
@@ -384,6 +460,7 @@ function startGame(){
   player.vx=0;player.vy=0;player.invincible=0;player.bounce=0;
   caterpillars=[new Caterpillar()];
   stars=[];particles=[];
+  timerItem=null;nextTimerAt=TIMER_FIRST;freeze=0;
   for(let i=0;i<5;i++) spawnStar();
   document.getElementById('scoreDisplay').textContent='0';
   updateLife();
@@ -396,6 +473,12 @@ function endGame(){
   gameRunning=false;cancelAnimationFrame(animId);
   if(score>highScore) highScore=score;
   document.getElementById('finalScore').textContent=score;
+  const rank=rankFor(score);
+  const rankMsg=document.getElementById('rankMsg');
+  rankMsg.textContent=rank.msg;
+  rankMsg.style.setProperty('--rank-color',rank.color);
+  document.getElementById('rankEmoji').textContent=rank.emoji;
+  document.getElementById('gameoverPanel').style.borderColor=rank.color;
   document.getElementById('highScoreDisplay').textContent=`ベスト: ${highScore}`;
   document.getElementById('startPanel').style.display='none';
   document.getElementById('gameoverPanel').style.display='';

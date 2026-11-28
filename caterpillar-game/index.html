@@ -17,13 +17,15 @@
   <div class="panel" id="startPanel">
     <div class="char-preview">🐶</div>
     <h1>けいさつけんが<br>にげろ！</h1>
-    <div class="sub">⭐をあつめて にじいろイモムシからにげろ！</div>
+    <div class="sub">⭐をあつめて にじいろイモムシからにげろ！<br>⏰をとると イモムシが しばらく とまるよ</div>
     <button class="btn" id="startBtn">▶ はじめる</button>
+    <div class="version">v1.1.0</div>
   </div>
   <div class="panel" id="gameoverPanel" style="display:none">
-    <div class="char-preview">🐶💦</div>
+    <div class="char-preview" id="rankEmoji">🐶💦</div>
     <h1>つかまった！</h1>
     <div class="score-display" id="finalScore">0</div>
+    <div class="rank-msg" id="rankMsg"></div>
     <div class="high-score" id="highScoreDisplay">ベスト: 0</div>
     <button class="btn" id="retryBtn">🔄 もういちど</button>
   </div>
