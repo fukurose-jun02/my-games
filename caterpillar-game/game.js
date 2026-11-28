@@ -377,8 +377,16 @@ function startGame(){
   gameLoop();
 }
 
+// つかまったら、まず「つかまった！」を出し、少し待ってから結果を出す
+const CAUGHT_WAIT=1500;
 function endGame(){
   gameRunning=false;cancelAnimationFrame(animId);
+  keys={};joystickDx=0;joystickDy=0;
+  const banner=document.getElementById('caughtBanner');
+  banner.style.display='flex';
+  setTimeout(()=>{banner.style.display='none';showResult();},CAUGHT_WAIT);
+}
+function showResult(){
   const isNewBest=score>highScore&&score>0;
   if(score>highScore) highScore=score;
   const rank=rankFor(score);
