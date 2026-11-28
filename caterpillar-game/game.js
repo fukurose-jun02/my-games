@@ -10,115 +10,23 @@ const dogImg = new Image();
 dogImg.src = 'images/dog.png';
 
 // ===== BG =====
+// 背景画像（縦長 1024×1536）。横幅に合わせて下にそろえる（左右の遊具が切れないように）。
+// 縦長のスマホで上が空くときは、画像のいちばん上の行（空の色）を伸ばして埋める。
+// 横長の画面では、はみ出た上の空を切る。
+const bgImg = new Image();
+bgImg.src = 'images/bg-park.webp';
 function drawBackground() {
-  // Sky gradient
-  const sky = ctx.createLinearGradient(0,0,0,H*0.7);
-  sky.addColorStop(0, '#87CEEB');
-  sky.addColorStop(1, '#C8EAFF');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0,0,W,H);
-
-  // Sun
-  ctx.save();
-  ctx.shadowColor = 'rgba(255,220,0,0.6)';
-  ctx.shadowBlur = 40;
-  ctx.fillStyle = '#FFE135';
-  ctx.beginPath(); ctx.arc(W*0.85, H*0.1, 48, 0, Math.PI*2); ctx.fill();
-  ctx.fillStyle = '#FFF176';
-  ctx.beginPath(); ctx.arc(W*0.85, H*0.1, 36, 0, Math.PI*2); ctx.fill();
-  ctx.restore();
-
-  // Clouds
-  drawCloud(W*0.1, H*0.08, 70);
-  drawCloud(W*0.45, H*0.06, 90);
-  drawCloud(W*0.7, H*0.12, 60);
-
-  // Ground
-  const gnd = ctx.createLinearGradient(0, H*0.68, 0, H);
-  gnd.addColorStop(0, '#7EC850');
-  gnd.addColorStop(0.15, '#5DBB3A');
-  gnd.addColorStop(1, '#4A9A2C');
-  ctx.fillStyle = gnd;
-  ctx.fillRect(0, H*0.68, W, H*0.32);
-
-  // Path
-  ctx.fillStyle = '#D4B896';
-  ctx.beginPath();
-  ctx.ellipse(W/2, H*0.78, W*0.4, H*0.12, 0, 0, Math.PI*2);
-  ctx.fill();
-
-  // Grass tufts
-  for(let i=0;i<8;i++){
-    drawGrassTuft(W*(0.05+i*0.13), H*0.69);
-  }
-
-  // Trees
-  drawTree(W*0.05, H*0.68);
-  drawTree(W*0.18, H*0.65);
-  drawTree(W*0.82, H*0.65);
-  drawTree(W*0.95, H*0.68);
-
-  // Fence
-  drawFence(0, H*0.7, W);
-
-  // Flowers
-  for(let i=0;i<10;i++){
-    drawFlower(W*(0.06+i*0.1), H*0.72 + Math.sin(i*1.3)*H*0.02);
+  if(bgImg.complete&&bgImg.naturalWidth>0){
+    const iw=bgImg.naturalWidth,ih=bgImg.naturalHeight;
+    const dh=ih*W/iw,top=H-dh;
+    if(top>0) ctx.drawImage(bgImg,0,0,iw,1,0,0,W,top+1);
+    ctx.drawImage(bgImg,0,top,W,dh);
+  } else {
+    ctx.fillStyle='#A8DBF7';
+    ctx.fillRect(0,0,W,H);
   }
 }
-
-function drawCloud(x,y,r){
-  ctx.fillStyle = 'rgba(255,255,255,0.92)';
-  ctx.beginPath(); ctx.arc(x,y,r*0.65,0,Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.arc(x+r*0.5,y+r*0.12,r*0.5,0,Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.arc(x-r*0.45,y+r*0.15,r*0.45,0,Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.arc(x+r*0.15,y-r*0.18,r*0.4,0,Math.PI*2); ctx.fill();
-}
-
-function drawTree(x,y){
-  // Trunk
-  ctx.fillStyle = '#8B5E3C';
-  ctx.beginPath(); ctx.roundRect(x-8,y-35,16,40,3); ctx.fill();
-  // Leaves layers
-  ctx.fillStyle = '#2E7D32';
-  ctx.beginPath(); ctx.arc(x,y-65,36,0,Math.PI*2); ctx.fill();
-  ctx.fillStyle = '#388E3C';
-  ctx.beginPath(); ctx.arc(x-14,y-55,24,0,Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.arc(x+14,y-55,24,0,Math.PI*2); ctx.fill();
-  ctx.fillStyle = '#43A047';
-  ctx.beginPath(); ctx.arc(x,y-80,22,0,Math.PI*2); ctx.fill();
-}
-
-function drawFence(x,y,w){
-  ctx.strokeStyle = '#C8A87A';
-  ctx.lineWidth = 3;
-  // Rails
-  ctx.beginPath(); ctx.moveTo(x,y-20); ctx.lineTo(x+w,y-20); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(x,y-8); ctx.lineTo(x+w,y-8); ctx.stroke();
-  // Posts
-  for(let i=0;i<=w;i+=50){
-    ctx.fillStyle = '#D4A96A';
-    ctx.beginPath(); ctx.roundRect(x+i-4,y-28,8,30,2); ctx.fill();
-  }
-}
-
-function drawGrassTuft(x,y){
-  ctx.fillStyle = '#66BB6A';
-  ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x-6,y-14); ctx.lineTo(x,y-8); ctx.lineTo(x+6,y-14); ctx.closePath(); ctx.fill();
-}
-
-function drawFlower(x,y){
-  const petals = [['#FF6B6B',-8,-8],['#FF6B6B',8,-8],['#FF6B6B',-8,8],['#FF6B6B',8,8]];
-  for(const[c,dx,dy] of petals){
-    ctx.fillStyle = c;
-    ctx.beginPath(); ctx.arc(x+dx,y+dy,5,0,Math.PI*2); ctx.fill();
-  }
-  ctx.fillStyle = '#FFD700';
-  ctx.beginPath(); ctx.arc(x,y,6,0,Math.PI*2); ctx.fill();
-  // Stem
-  ctx.strokeStyle = '#4CAF50'; ctx.lineWidth=2;
-  ctx.beginPath(); ctx.moveTo(x,y+6); ctx.lineTo(x,y+16); ctx.stroke();
-}
+bgImg.onload=()=>{ if(!gameRunning) drawBackground(); };
 
 // ===== STAR =====
 function drawStar(cx,cy,r,a){
@@ -281,6 +189,7 @@ function drawTimerItem(it){
   ctx.save();
   ctx.translate(it.x,it.y);ctx.scale(sc,sc);
   ctx.font=`${it.r*1.6}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle='#000'; // 前に描いた半透明の色が残ると絵文字も透けるため
   ctx.fillText('⏰',0,2);
   ctx.restore();
 }
@@ -292,6 +201,7 @@ function drawFrozenMark(c){
   for(const s of c.segs){ctx.beginPath();ctx.arc(s.x,s.y,SEG_R,0,Math.PI*2);ctx.fill();}
   const h=c.segs[0];
   ctx.font='26px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle='#000';
   ctx.fillText('💤',h.x+26,h.y-40+Math.sin(t*0.08)*4);
   ctx.restore();
 }
