@@ -135,19 +135,22 @@ class Caterpillar {
 }
 
 // ===== PLAYER =====
-const player={x:300,y:300,r:32,vx:0,vy:0,speed:5.2,invincible:0,angle:0,bounce:0};
+// facing：1＝右向き、-1＝左向き（犬の画像は右向き）。tilt：傾き（前のめり・上下の動きの分だけ少し）
+const player={x:300,y:300,r:32,vx:0,vy:0,speed:5.2,invincible:0,facing:1,tilt:0,bounce:0,moving:false};
 let keys={},joystickDx=0,joystickDy=0;
 
 function drawPlayer(){
   const p=player;
   if(p.invincible>0&&Math.floor(p.invincible/4)%2===0) return;
+  const bob=Math.sin(p.bounce)*3;
   ctx.save();
   ctx.translate(p.x,p.y);
-  ctx.rotate(p.angle*0.4);
-  const bob=Math.sin(p.bounce)*3;
-  // Shadow
+  // 影は回さず、いつも足元に
   ctx.fillStyle='rgba(0,0,0,0.18)';
-  ctx.beginPath();ctx.ellipse(0,p.r+8+bob,p.r*0.7,p.r*0.2,0,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.ellipse(0,p.r+8,p.r*0.7,p.r*0.2,0,0,Math.PI*2);ctx.fill();
+  // 左へ進むときは左右反転し、傾きは少しだけ
+  ctx.scale(p.facing,1);
+  ctx.rotate(p.tilt);
   // Dog image
   if(dogImg.complete&&dogImg.naturalWidth>0){
     const s=p.r*2.8;
@@ -169,6 +172,26 @@ for(let i=0;i<5;i++) spawnStar();
 
 // ===== PARTICLES =====
 let particles=[];
+// 走っているときの砂けむり（足元のうしろに出て、ふくらみながら消える）
+let dust=[];
+function spawnDust(){
+  const p=player;
+  const bx=p.x-p.facing*p.r*0.5, by=p.y+p.r*0.9;
+  // 大きさの違う小さな丸を2〜3個まとめて出し、もくもくした形にする
+  const n=2+Math.floor(Math.random()*2);
+  for(let i=0;i<n;i++){
+    dust.push({x:bx+(Math.random()-0.5)*14,y:by+(Math.random()-0.5)*8,
+      vx:-p.facing*(0.3+Math.random()*1.2)+(Math.random()-0.5)*0.6,vy:-(0.3+Math.random()*0.7),
+      r:3+Math.random()*5,life:16+Math.floor(Math.random()*8),max:24});
+  }
+}
+function drawDust(){
+  for(const d of dust){
+    const a=d.life/d.max;
+    ctx.fillStyle=`rgba(225,205,165,${0.75*a})`;
+    ctx.beginPath();ctx.arc(d.x,d.y,d.r,0,Math.PI*2);ctx.fill();
+  }
+}
 function spawnParticles(x,y,color){
   for(let i=0;i<14;i++){
     particles.push({x,y,vx:(Math.random()-0.5)*8,vy:(Math.random()-0.5)*8,r:7+Math.random()*6,color:color||`hsl(${Math.random()*360},80%,60%)`,life:45});
@@ -267,10 +290,16 @@ function gameLoop(){
     const len=Math.sqrt(dx*dx+dy*dy);
     player.vx=dx/len*player.speed*speedMult;
     player.vy=dy/len*player.speed*speedMult;
-    player.angle=Math.atan2(dy,dx);
+    if(dx!==0) player.facing=dx>0?1:-1;
+    // 前のめり0.12＋上に進むときは頭を少し上げ、下に進むときは少し下げる（反転後の向きで）
+    const targetTilt=0.12+dy*0.15;
+    player.tilt+=(targetTilt-player.tilt)*0.2;
+    player.moving=true;
     player.bounce+=0.25;
   } else {
     player.vx*=0.75; player.vy*=0.75;
+    player.tilt*=0.8;
+    player.moving=false;
     player.bounce+=0.1;
   }
 
@@ -327,6 +356,10 @@ function gameLoop(){
   });
   while(stars.length<5) spawnStar();
 
+  // Dust
+  if(player.moving&&t%3===0) spawnDust();
+  dust=dust.filter(d=>{d.x+=d.vx;d.y+=d.vy;d.vx*=0.94;d.r+=0.45;d.life--;return d.life>0;});
+
   // Particles
   particles=particles.filter(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=0.15;p.life--;p.r*=0.93;return p.life>0;});
 
@@ -350,6 +383,7 @@ function gameLoop(){
   if(timerItem) drawTimerItem(timerItem);
 
   for(const c of caterpillars){c.draw(ctx);if(freeze>0) drawFrozenMark(c);}
+  drawDust();
   drawPlayer();
 
   // Freeze badge
@@ -384,7 +418,7 @@ function updateLife(){
 function startGame(){
   score=0;lives=3;
   player.x=W/2;player.y=H*0.5;
-  player.vx=0;player.vy=0;player.invincible=0;player.bounce=0;
+  player.vx=0;player.vy=0;player.invincible=0;player.bounce=0;player.facing=1;player.tilt=0;player.moving=false;dust=[];
   caterpillars=[new Caterpillar()];
   stars=[];particles=[];
   timerItem=null;nextTimerAt=TIMER_FIRST;freeze=0;
