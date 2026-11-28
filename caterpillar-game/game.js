@@ -207,12 +207,13 @@ function drawFrozenMark(c){
 }
 
 // ===== RANK =====
+// img：点数ごとの犬の画像。まだ無いときは dog.png を出す
 const RANKS=[
-  {min:50,msg:'僕って天才！',emoji:'🐶👑',color:'#FF2D55'},
-  {min:40,msg:'めっちゃすごい',emoji:'🐶🎉',color:'#FF9500'},
-  {min:30,msg:'すごい！',emoji:'🐶✨',color:'#34C759'},
-  {min:21,msg:'いい感じ！',emoji:'🐶👍',color:'#30B0C7'},
-  {min:0, msg:'もうちょっと頑張れ',emoji:'🐶💦',color:'#5856D6'},
+  {min:50,level:5,msg:'僕って天才！',img:'images/result-5.png',color:'#FF2D55'},
+  {min:40,level:4,msg:'めっちゃすごい',img:'images/result-4.png',color:'#FF9500'},
+  {min:30,level:3,msg:'すごい！',img:'images/result-3.png',color:'#34C759'},
+  {min:21,level:2,msg:'いい感じ！',img:'images/result-2.png',color:'#30B0C7'},
+  {min:0, level:1,msg:'もうちょっと頑張れ',img:'images/result-1.png',color:'#5856D6'},
 ];
 function rankFor(s){return RANKS.find(r=>s>=r.min);}
 
@@ -376,19 +377,44 @@ function startGame(){
 
 function endGame(){
   gameRunning=false;cancelAnimationFrame(animId);
+  const isNewBest=score>highScore&&score>0;
   if(score>highScore) highScore=score;
-  document.getElementById('finalScore').textContent=score;
   const rank=rankFor(score);
-  const rankMsg=document.getElementById('rankMsg');
-  rankMsg.textContent=rank.msg;
-  rankMsg.style.setProperty('--rank-color',rank.color);
-  document.getElementById('rankEmoji').textContent=rank.emoji;
-  document.getElementById('gameoverPanel').style.borderColor=rank.color;
+  const panel=document.getElementById('gameoverPanel');
+  panel.style.setProperty('--rank-color',rank.color);
+  const img=document.getElementById('rankImg');
+  img.onerror=()=>{img.onerror=null;img.src='images/dog.png';};
+  img.src=rank.img;
+  // 出るたびに動きをやり直す
+  img.style.animation='none';void img.offsetWidth;img.style.animation='';
+  document.getElementById('rankMsg').textContent=rank.msg;
+  document.getElementById('rankMeter').innerHTML=
+    [1,2,3,4,5].map(i=>`<span class="${i<=rank.level?'on':'off'}">★</span>`).join('');
+  document.getElementById('finalScore').textContent=score;
+  document.getElementById('newBest').style.display=isNewBest?'':'none';
   document.getElementById('highScoreDisplay').textContent=`ベスト: ${highScore}`;
-  document.getElementById('startPanel').style.display='none';
-  document.getElementById('gameoverPanel').style.display='';
+  showPanel('gameoverPanel');
+}
+
+function showPanel(id){
+  for(const p of ['startPanel','gameoverPanel','pausePanel'])
+    document.getElementById(p).style.display=(p===id)?'':'none';
   document.getElementById('overlay').style.display='flex';
 }
+
+// ゲームをやめる（遊んでいる最中は、いったん止めて確認する）
+function pauseGame(){
+  if(!gameRunning) return;
+  gameRunning=false;cancelAnimationFrame(animId);
+  keys={};joystickDx=0;joystickDy=0;
+  showPanel('pausePanel');
+}
+function resumeGame(){
+  document.getElementById('overlay').style.display='none';
+  gameRunning=true;
+  gameLoop();
+}
+function quitGame(){ location.href='../'; }
 
 // Controls
 document.addEventListener('keydown',e=>{keys[e.key]=true;});
@@ -414,5 +440,9 @@ document.getElementById('retryBtn').addEventListener('click',()=>{
   document.getElementById('gameoverPanel').style.display='none';
   startGame();
 });
+document.getElementById('pauseBtn').addEventListener('click',pauseGame);
+document.getElementById('resumeBtn').addEventListener('click',resumeGame);
+document.getElementById('quitBtn').addEventListener('click',quitGame);
+document.getElementById('quitBtn2').addEventListener('click',quitGame);
 
 drawBackground();

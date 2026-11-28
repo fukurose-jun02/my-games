@@ -10,7 +10,10 @@
 <body>
 <div id="ui">
   <div class="score-box">⭐ <span id="scoreDisplay">0</span></div>
-  <div class="life-box" id="lifeDisplay">❤️❤️❤️</div>
+  <div class="ui-right">
+    <button class="home-btn" id="pauseBtn" aria-label="ゲームをやめる">🏠</button>
+    <div class="life-box" id="lifeDisplay">❤️❤️❤️</div>
+  </div>
 </div>
 <canvas id="gameCanvas"></canvas>
 <div id="overlay">
@@ -19,15 +22,31 @@
     <h1>けいさつけんが<br>にげろ！</h1>
     <div class="sub">⭐をあつめて にじいろイモムシからにげろ！<br>⏰をとると イモムシが しばらく とまるよ</div>
     <button class="btn" id="startBtn">▶ はじめる</button>
-    <div class="version">v1.2.0</div>
+    <div class="version">v1.3.0</div>
   </div>
-  <div class="panel" id="gameoverPanel" style="display:none">
-    <div class="char-preview" id="rankEmoji">🐶💦</div>
-    <h1>つかまった！</h1>
-    <div class="score-display" id="finalScore">0</div>
+  <div class="panel result-panel" id="gameoverPanel" style="display:none">
+    <div class="result-head">つかまった！</div>
+    <div class="result-dog-wrap">
+      <div class="result-glow"></div>
+      <img class="result-dog" id="rankImg" src="images/dog.png" alt="">
+    </div>
     <div class="rank-msg" id="rankMsg"></div>
-    <div class="high-score" id="highScoreDisplay">ベスト: 0</div>
+    <div class="rank-meter" id="rankMeter"></div>
+    <div class="result-score">
+      <span class="result-score-label">あつめた⭐</span>
+      <span class="score-display" id="finalScore">0</span>
+      <span class="result-score-unit">こ</span>
+    </div>
+    <div class="high-score"><span id="newBest" class="new-best" style="display:none">🎉 ベストこうしん！</span><span id="highScoreDisplay">ベスト: 0</span></div>
     <button class="btn" id="retryBtn">🔄 もういちど</button>
+    <button class="btn btn-sub" id="quitBtn">🏠 ゲームをやめる</button>
+  </div>
+  <div class="panel" id="pausePanel" style="display:none">
+    <div class="char-preview">🐶❓</div>
+    <h1>ゲームを やめる？</h1>
+    <div class="sub">やめると ゲームの いちらんに もどるよ</div>
+    <button class="btn" id="resumeBtn">▶ つづける</button>
+    <button class="btn btn-sub" id="quitBtn2">🏠 やめる</button>
   </div>
 </div>
 <script src="game.js"></script>
