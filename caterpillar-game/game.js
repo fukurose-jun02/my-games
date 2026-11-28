@@ -270,6 +270,28 @@ const RANKS=[
 for(const r of RANKS){const im=new Image();im.src=r.img;}
 function rankFor(s){return RANKS.find(r=>s>=r.min);}
 
+// ===== RESPAWN =====
+// ぶつかったら、イモムシからいちばん遠い場所に犬を移して再開する
+const RESPAWN_WAIT=45; // 約0.75秒、イモムシも止まって待つ
+let respawnWait=0;
+function respawnPlayer(){
+  const p=player;
+  const minX=p.r+10,maxX=W-p.r-10,minY=p.r+65,maxY=H*0.75-10;
+  let best=null,bestD=-1;
+  for(let i=0;i<=8;i++)for(let j=0;j<=8;j++){
+    const x=minX+(maxX-minX)*i/8,y=minY+(maxY-minY)*j/8;
+    let d=Infinity;
+    for(const c of caterpillars)for(const sg of c.segs){
+      const dd=Math.hypot(sg.x-x,sg.y-y); if(dd<d) d=dd;
+    }
+    if(d>bestD){bestD=d;best={x,y};}
+  }
+  p.x=best.x;p.y=best.y;p.vx=0;p.vy=0;
+  joystickDx=0;joystickDy=0;
+  spawnParticles(p.x,p.y,'#FFFFFF');
+  respawnWait=RESPAWN_WAIT;
+}
+
 // ===== GAME STATE =====
 let score=0,lives=3,highScore=0,gameRunning=false,speedMult=1,animId,t=0;
 let caterpillars=[new Caterpillar()];
@@ -323,7 +345,9 @@ function gameLoop(){
   if(freeze>0) freeze--;
 
   // Caterpillar update（止まっている間は動かない）
-  if(freeze===0){
+  // ぶつかって移った直後（respawnWait）も、イモムシは止まって待つ
+  if(respawnWait>0) respawnWait--;
+  if(freeze===0&&respawnWait===0){
     for(const c of caterpillars){c.speed=1.8+speedMult*0.5;c.update(player.x,player.y);}
   }
 
@@ -335,6 +359,7 @@ function gameLoop(){
         spawnParticles(player.x,player.y,'#FF6B6B');
         updateLife();
         if(lives<=0){endGame();return;}
+        respawnPlayer();
         break;
       }
     }
@@ -418,7 +443,7 @@ function updateLife(){
 function startGame(){
   score=0;lives=3;
   player.x=W/2;player.y=H*0.5;
-  player.vx=0;player.vy=0;player.invincible=0;player.bounce=0;player.facing=1;player.tilt=0;player.moving=false;dust=[];
+  player.vx=0;player.vy=0;player.invincible=0;player.bounce=0;player.facing=1;player.tilt=0;player.moving=false;dust=[];respawnWait=0;
   caterpillars=[new Caterpillar()];
   stars=[];particles=[];
   timerItem=null;nextTimerAt=TIMER_FIRST;freeze=0;
