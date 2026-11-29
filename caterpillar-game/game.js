@@ -260,11 +260,11 @@ const HEART_SVG='<svg class="ico heart" viewBox="0 0 24 24" aria-hidden="true"><
 // ===== RANK =====
 // img：点数ごとの犬の画像（元のPNGは games-main/素材/caterpillar-game/）。読めないときは dog.png を出す
 const RANKS=[
-  {min:50,level:5,msg:'僕って天才！',img:'images/result-5.webp',color:'#FF2D55'},
+  {min:50,level:5,msg:'ぼくって てんさい！',img:'images/result-5.webp',color:'#FF2D55'},
   {min:40,level:4,msg:'めっちゃすごい',img:'images/result-4.webp',color:'#FF9500'},
   {min:30,level:3,msg:'すごい！',img:'images/result-3.webp',color:'#34C759'},
-  {min:21,level:2,msg:'いい感じ！',img:'images/result-2.webp',color:'#30B0C7'},
-  {min:0, level:1,msg:'もうちょっと頑張れ',img:'images/result-1.webp',color:'#5856D6'},
+  {min:21,level:2,msg:'いいかんじ！',img:'images/result-2.webp',color:'#30B0C7'},
+  {min:0, level:1,msg:'もうちょっと がんばれ',img:'images/result-1.webp',color:'#5856D6'},
 ];
 // 終わりの画面ですぐ出るように、先に読み込んでおく
 for(const r of RANKS){const im=new Image();im.src=r.img;}
@@ -423,14 +423,14 @@ function gameLoop(){
   // Freeze badge
   if(freeze>0){
     ctx.save();
-    outlinedText(`イモムシ ストップ！ あと${Math.ceil(freeze/60)}びょう`,W/2,108,18,'#1E88A8');
+    outlinedText(`いもむし すとっぷ！ あと${Math.ceil(freeze/60)}びょう`,W/2,108,18,'#1E88A8');
     ctx.restore();
   }
 
   // Speed badge
   if(speedMult>1.15){
     ctx.save();
-    outlinedText(`SPEED x${speedMult.toFixed(1)}`,W/2,74,16,'#E74C3C');
+    outlinedText(`はやさ ${speedMult.toFixed(1)}ばい`,W/2,74,16,'#E74C3C');
     ctx.restore();
   }
 
@@ -491,7 +491,7 @@ function showResult(){
     [1,2,3,4,5].map(i=>`<span class="${i<=rank.level?'on':'off'}">${STAR_SVG}</span>`).join('');
   document.getElementById('finalScore').textContent=score;
   document.getElementById('newBest').style.display=isNewBest?'':'none';
-  document.getElementById('highScoreDisplay').textContent=`ベスト: ${highScore}`;
+  document.getElementById('highScoreDisplay').textContent=`べすと: ${highScore}`;
   Sound.se(score>=30?'resultHigh':'resultLow');
   showPanel('gameoverPanel');
 }
