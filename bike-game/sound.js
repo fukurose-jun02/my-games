@@ -6,7 +6,7 @@
 // スマホは画面をタップするまで音を出せないため、タップしたときに Sound.unlock() を呼ぶ。
 // 音の出どころは games-main/素材/bike-game/sounds/出どころ.md
 const Sound = (() => {
-  const BGM_URL = null; // BGM が届いたら 'sounds/bgm.m4a' にする
+  const BGM_URL = 'sounds/bgm.m4a';
   const FILES = {
     start: 'sounds/se-start.m4a',
     crash: 'sounds/se-crash.m4a',
