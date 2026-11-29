@@ -1,85 +1,107 @@
-// Game Configuration
-const CANVAS_WIDTH = 800;
-const CANVAS_HEIGHT = 600;
-const FPS = 60;
+// デリソバ・リバイバル v1.1.0（縦長の画面）
 
-// Physics Constants
+// ---- 画面の大きさ ----
+// 横幅は400で固定し、縦は画面の縦横比に合わせて決める（スマホ 375×812 なら 約866）
+const W = 400;
+let H = 800;
+
+// ---- 走り・操作 ----
 const ACCELERATION = 0.8;
-const FRICTION = 0.92;
-const MAX_SPEED = 12;
-const ROAD_LEFT_LIMIT = 120;
-const ROAD_RIGHT_LIMIT = CANVAS_WIDTH - 120;
+const FRICTION = 0.88;
+const MAX_SPEED = 10;
+const ROAD_LEFT = 50;               // 道の左端
+const ROAD_RIGHT = W - 50;          // 道の右端
+const BIKE_MIN_X = ROAD_LEFT + 28;
+const BIKE_MAX_X = ROAD_RIGHT - 28;
+const ROAD_SPEED = 9;               // 1コマ（1/60秒）で道が流れる量
+const BIKE_FROM_BOTTOM = 130;       // バイクの位置（画面の下から）
 
-// Obstacle Settings
-const OBSTACLE_SPAWN_RATE = 1000; // ms
-const OBSTACLE_TYPES = ['🚗', '🚧', '🐄'];
-const LANE_WIDTH = (ROAD_RIGHT_LIMIT - ROAD_LEFT_LIMIT) / 3;
+// ---- 障害物 ----
+const OBSTACLE_SPAWN_RATE = 900;    // ms
+const OBSTACLE_TYPES = ['car', 'barrier', 'cow'];
+const OBSTACLE_SIZE = { car: { w: 54, h: 86 }, barrier: { w: 74, h: 34 }, cow: { w: 70, h: 52 } };
 
-// Game State
+// ---- 画像（届いたらここに足す。足していないものは図形で描く） ----
+// 例：bike: 'images/bike.webp'
+const IMAGE_FILES = {};
+const images = {};
+for (const [key, src] of Object.entries(IMAGE_FILES)) {
+    const img = new Image();
+    img.src = src;
+    images[key] = img;
+}
+function imageReady(key) {
+    const img = images[key];
+    return img && img.complete && img.naturalWidth > 0;
+}
+
+// ---- 状態 ----
 const state = {
     distance: 1000,
     time: 60,
     sobaCount: 5,
-    bikeX: CANVAS_WIDTH / 2,
+    bikeX: W / 2,
     bikeVelocity: 0,
-    speed: 10, // Road speed (simulated pixel speed per frame)
     lastTime: 0,
     roadOffset: 0,
-    sobaPositions: [CANVAS_WIDTH / 2, CANVAS_WIDTH / 2, CANVAS_WIDTH / 2, CANVAS_WIDTH / 2, CANVAS_WIDTH / 2],
+    sobaPositions: [W / 2, W / 2, W / 2, W / 2, W / 2],
     obstacles: [],
     lastSpawnTime: 0,
     isPlaying: false,
-    isCrash: false
+    isCrash: false,
+    crashAt: 0
 };
 
-const keys = {
-    ArrowLeft: false,
-    ArrowRight: false,
-    Space: false
-};
+const keys = { ArrowLeft: false, ArrowRight: false };
 
-// Canvas Setup
+// ---- canvas ----
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
 
-// Input Handling
-window.addEventListener('keydown', (e) => {
-    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
-        keys[e.code] = true;
-    }
-    if (e.code === 'Space') {
-        if (!state.isPlaying && !state.isCrash) {
-            startGame();
-        } else if (state.isCrash) {
-            recoverSoba();
-        }
-    }
-});
-
-window.addEventListener('keyup', (e) => {
-    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
-        keys[e.code] = false;
-    }
-});
-
-// Convert a client X coordinate into canvas-space (handles CSS scaling on mobile)
-function clientToCanvasX(clientX) {
+function resize() {
     const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    return (clientX - rect.left) * scaleX;
+    if (!rect.width || !rect.height) return;
+    H = Math.round(W * rect.height / rect.width);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const scale = rect.width / W * dpr;
+    canvas.width = Math.round(W * scale);
+    canvas.height = Math.round(H * scale);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+function bikeY() {
+    return H - BIKE_FROM_BOTTOM;
 }
 
-// Steer the bike toward a given canvas-space X position
+// ---- 操作 ----
+window.addEventListener('keydown', (e) => {
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') keys[e.code] = true;
+    if (e.code === 'Space') {
+        e.preventDefault();
+        if (!state.isPlaying && !state.isCrash) startGame();
+        else if (state.isCrash) recoverSoba();
+    }
+});
+window.addEventListener('keyup', (e) => {
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') keys[e.code] = false;
+});
+
+// 画面上の位置を canvas の中の位置に直す
+function clientToCanvasX(clientX) {
+    const rect = canvas.getBoundingClientRect();
+    return (clientX - rect.left) * W / rect.width;
+}
+
+// 指（マウス）の位置へ向かう
 function steerTowards(targetX) {
-    if (targetX < state.bikeX - 20) {
-        keys.ArrowLeft = true;
-        keys.ArrowRight = false;
-    } else if (targetX > state.bikeX + 20) {
-        keys.ArrowRight = true;
-        keys.ArrowLeft = false;
+    if (targetX < state.bikeX - 12) {
+        keys.ArrowLeft = true; keys.ArrowRight = false;
+    } else if (targetX > state.bikeX + 12) {
+        keys.ArrowRight = true; keys.ArrowLeft = false;
     } else {
-        keys.ArrowLeft = false;
-        keys.ArrowRight = false;
+        keys.ArrowLeft = false; keys.ArrowRight = false;
     }
 }
 
@@ -87,8 +109,9 @@ canvas.addEventListener('mousemove', (e) => {
     if (!state.isPlaying || state.isCrash) return;
     steerTowards(clientToCanvasX(e.clientX));
 });
-
-// --- Touch Handling (mobile) ---
+canvas.addEventListener('mousedown', () => {
+    if (state.isCrash) recoverSoba();
+});
 
 function handleTouchSteer(e) {
     if (!state.isPlaying || state.isCrash) return;
@@ -100,48 +123,40 @@ function handleTouchSteer(e) {
 
 canvas.addEventListener('touchstart', (e) => {
     e.preventDefault();
-    if (!state.isPlaying && !state.isCrash) {
-        startGame();
-        return;
-    }
-    if (state.isCrash) {
-        recoverSoba();
-        return;
-    }
+    if (state.isCrash) { recoverSoba(); return; }
     handleTouchSteer(e);
 }, { passive: false });
-
 canvas.addEventListener('touchmove', handleTouchSteer, { passive: false });
-
 canvas.addEventListener('touchend', () => {
-    keys.ArrowLeft = false;
-    keys.ArrowRight = false;
+    keys.ArrowLeft = false; keys.ArrowRight = false;
 }, { passive: false });
 
-// Tap the message overlay (start / game over screen) to (re)start
+// スタート・結果の画面をタップして始める（「やめる」は除く）
 const messageOverlay = document.getElementById('message-overlay');
 function startFromOverlay(e) {
-    if (e) e.preventDefault();
-    if (!state.isPlaying && !state.isCrash) {
-        startGame();
-    }
+    if (e.target.closest('.quit-link')) return;
+    e.preventDefault();
+    if (!state.isPlaying && !state.isCrash) startGame();
 }
 messageOverlay.addEventListener('touchstart', startFromOverlay, { passive: false });
-messageOverlay.addEventListener('click', () => startFromOverlay());
+messageOverlay.addEventListener('click', startFromOverlay);
 
-
-// Game Loop
+// ---- ゲームの流れ ----
 function gameLoop(timestamp) {
     if (!state.lastTime) state.lastTime = timestamp;
-    const deltaTime = timestamp - state.lastTime;
+    const deltaTime = Math.min(timestamp - state.lastTime, 50);
     state.lastTime = timestamp;
 
-    if (state.isPlaying && !state.isCrash) {
-        update(deltaTime, timestamp);
-    }
-    draw();
+    if (state.isPlaying && !state.isCrash) update(deltaTime, timestamp);
+    draw(timestamp);
 
     requestAnimationFrame(gameLoop);
+}
+
+function setHud() {
+    document.getElementById('distance').innerText = Math.ceil(state.distance);
+    document.getElementById('time').innerText = state.time;
+    document.getElementById('soba-count').innerText = state.sobaCount;
 }
 
 function startGame() {
@@ -150,18 +165,20 @@ function startGame() {
     state.distance = 1000;
     state.time = 60;
     state.sobaCount = 5;
+    state.bikeX = W / 2;
+    state.bikeVelocity = 0;
+    state.sobaPositions = [W / 2, W / 2, W / 2, W / 2, W / 2];
     state.obstacles = [];
-    document.getElementById('message-overlay').classList.add('hidden');
+    state.lastSpawnTime = performance.now();
+    setHud();
+    messageOverlay.classList.add('hidden');
 
-    // Reset Timer Loop
     if (window.gameTimer) clearInterval(window.gameTimer);
     window.gameTimer = setInterval(() => {
         if (state.isPlaying && !state.isCrash) {
             state.time--;
-            document.getElementById('time').innerText = state.time;
-            if (state.time <= 0) {
-                gameOver(false); // Time over
-            }
+            setHud();
+            if (state.time <= 0) gameOver(false);
         }
     }, 1000);
 }
@@ -169,226 +186,316 @@ function startGame() {
 function gameOver(win) {
     state.isPlaying = false;
     state.isCrash = false;
+    keys.ArrowLeft = false; keys.ArrowRight = false;
     clearInterval(window.gameTimer);
-    const overlay = document.getElementById('message-overlay');
     const title = document.getElementById('message-title');
     const sub = document.getElementById('message-subtitle');
-    overlay.classList.remove('hidden');
+    document.getElementById('message-howto').style.display = 'none';
+    document.getElementById('message-start').innerText = 'タップで もういちど';
+    messageOverlay.classList.remove('hidden');
 
     if (win) {
-        title.innerText = "GOAL!";
-        title.style.color = "#00ff00";
-        sub.innerText = "Delicious delivery!";
+        title.innerText = 'ゴール！';
+        title.style.color = '#7dff6b';
+        sub.innerText = `おそばが とどいたよ（のこり ${state.time}びょう）`;
     } else {
-        title.innerText = "GAME OVER";
-        title.style.color = "#ff0000";
-        sub.innerText = state.sobaCount <= 0 ? "You lost all soba!" : "Time's up!";
+        title.innerText = 'じかんぎれ';
+        title.style.color = '#ff6b6b';
+        sub.innerText = `あと ${Math.ceil(state.distance)}m だった`;
     }
 }
 
-function crash() {
+// ぶつかると、おそばが落ちて止まる。連打で5こ積みなおすと走り出す
+function crash(timestamp) {
     state.isCrash = true;
-    state.sobaCount = 0; // Lost all soba on crash (as per requirement: "scatter soba")
-    // Actually requirement says: "scatter soba... mash space to restack".
-    // So we set count to 0, and user must mash space to get back to 5?
-    // Or maybe just restack one by one?
-    // Let's go with: Crash -> Soba = 0. Mash space to increment Soba. When Soba == 5, Go.
-
-    document.getElementById('soba-count').innerText = state.sobaCount;
-
-    // Show recovery message?
-    ctx.fillStyle = "red";
-    ctx.font = "40px Arial";
-    ctx.fillText("CRASH! MASH SPACE!", CANVAS_WIDTH/2, CANVAS_HEIGHT/2);
+    state.crashAt = timestamp;
+    state.sobaCount = 0;
+    state.bikeVelocity = 0;
+    keys.ArrowLeft = false; keys.ArrowRight = false;
+    setHud();
 }
 
 function recoverSoba() {
-    state.sobaCount++;
-    if (state.sobaCount > 5) state.sobaCount = 5;
-    document.getElementById('soba-count').innerText = state.sobaCount;
-
-    // Reset positions for visual clarity
+    if (!state.isCrash) return;
+    state.sobaCount = Math.min(state.sobaCount + 1, 5);
     state.sobaPositions[state.sobaCount - 1] = state.bikeX;
+    setHud();
 
     if (state.sobaCount === 5) {
-        state.isCrash = false; // Resume
-        // Clear nearby obstacles to prevent instant re-crash
-        state.obstacles = state.obstacles.filter(o => o.y < CANVAS_HEIGHT - 300);
+        state.isCrash = false;
+        // すぐまたぶつからないよう、バイクの近くの障害物を消す
+        state.obstacles = state.obstacles.filter(o => o.y < bikeY() - 260);
     }
 }
 
 function update(deltaTime, timestamp) {
-    // Update Distance
-    // Speed 10 per frame roughly means 600px per second.
-    // Let's say 100px = 1 meter? Or just arbitary units.
-    state.distance -= (state.speed * deltaTime / 1000) * 2; // Arbitrary scale
-    if (state.distance < 0) state.distance = 0;
-    document.getElementById('distance').innerText = Math.floor(state.distance);
+    const f = deltaTime / (1000 / 60); // 1コマを1とした進み具合
 
+    // 距離：1秒に20m進む（50秒でゴール）
+    state.distance -= 20 * deltaTime / 1000;
     if (state.distance <= 0) {
+        state.distance = 0;
+        setHud();
         gameOver(true);
         return;
     }
+    document.getElementById('distance').innerText = Math.ceil(state.distance);
 
-    // Road Animation
-    state.roadOffset = (state.roadOffset + state.speed) % 100;
+    state.roadOffset = (state.roadOffset + ROAD_SPEED * f) % 100;
 
-    // Bike Physics
-    if (keys.ArrowLeft) state.bikeVelocity -= ACCELERATION;
-    if (keys.ArrowRight) state.bikeVelocity += ACCELERATION;
+    // バイクの左右の動き
+    if (keys.ArrowLeft) state.bikeVelocity -= ACCELERATION * f;
+    if (keys.ArrowRight) state.bikeVelocity += ACCELERATION * f;
+    state.bikeVelocity *= Math.pow(FRICTION, f);
+    state.bikeVelocity = Math.max(-MAX_SPEED, Math.min(MAX_SPEED, state.bikeVelocity));
+    state.bikeX += state.bikeVelocity * f;
+    if (state.bikeX < BIKE_MIN_X) { state.bikeX = BIKE_MIN_X; state.bikeVelocity = 0; }
+    if (state.bikeX > BIKE_MAX_X) { state.bikeX = BIKE_MAX_X; state.bikeVelocity = 0; }
 
-    state.bikeVelocity *= FRICTION;
-
-    if (state.bikeVelocity > MAX_SPEED) state.bikeVelocity = MAX_SPEED;
-    if (state.bikeVelocity < -MAX_SPEED) state.bikeVelocity = -MAX_SPEED;
-
-    state.bikeX += state.bikeVelocity;
-
-    if (state.bikeX < ROAD_LEFT_LIMIT) {
-        state.bikeX = ROAD_LEFT_LIMIT;
-        state.bikeVelocity = 0;
-    }
-    if (state.bikeX > ROAD_RIGHT_LIMIT) {
-        state.bikeX = ROAD_RIGHT_LIMIT;
-        state.bikeVelocity = 0;
-    }
-
-    // Soba Physics
+    // おそばは少し遅れてついてくる（上のものほど遅れる）
     let targetX = state.bikeX;
-    for (let i = 0; i < 5; i++) { // Always update 5 positions, even if not visible
-        const lerpFactor = 0.2 - (i * 0.03);
-        state.sobaPositions[i] += (targetX - state.sobaPositions[i]) * lerpFactor;
+    for (let i = 0; i < 5; i++) {
+        const lerp = Math.min(1, (0.25 - i * 0.035) * f);
+        state.sobaPositions[i] += (targetX - state.sobaPositions[i]) * lerp;
         targetX = state.sobaPositions[i];
     }
 
-    // Obstacle Spawning
     if (timestamp - state.lastSpawnTime > OBSTACLE_SPAWN_RATE) {
         spawnObstacle();
         state.lastSpawnTime = timestamp;
     }
 
-    // Update Obstacles
+    const by = bikeY();
+    const bikeHitbox = { x: state.bikeX - 18, y: by - 30, w: 36, h: 64 };
     for (let i = state.obstacles.length - 1; i >= 0; i--) {
-        let obs = state.obstacles[i];
-        obs.y += state.speed; // Obstacles move with the road speed
+        const obs = state.obstacles[i];
+        obs.y += (ROAD_SPEED + obs.speed) * f;
+        if (obs.y - 60 > H) { state.obstacles.splice(i, 1); continue; }
 
-        // Remove if off screen
-        if (obs.y > CANVAS_HEIGHT) {
-            state.obstacles.splice(i, 1);
-            continue;
-        }
-
-        // Collision Detection
-        // Bike is at (state.bikeX, CANVAS_HEIGHT - 100)
-        // Size approx 60px
-        const bikeHitbox = { x: state.bikeX - 30, y: CANVAS_HEIGHT - 130, w: 60, h: 60 };
-        const obsHitbox = { x: obs.x - 30, y: obs.y - 30, w: 60, h: 60 };
-
+        const s = OBSTACLE_SIZE[obs.type];
+        const obsHitbox = { x: obs.x - s.w / 2 + 6, y: obs.y - s.h / 2 + 6, w: s.w - 12, h: s.h - 12 };
         if (checkCollision(bikeHitbox, obsHitbox)) {
-             // If soba count is already 0, game over?
-             // Requirement: "Game over if hit with no soba"
-             // Wait, logic: "Hit -> Scatter soba -> Stop".
-             // "If hit while 0 soba -> Game Over".
-             if (state.sobaCount === 0) {
-                 gameOver(false);
-             } else {
-                 crash();
-             }
+            crash(timestamp);
+            return;
         }
     }
 }
 
 function spawnObstacle() {
     const type = OBSTACLE_TYPES[Math.floor(Math.random() * OBSTACLE_TYPES.length)];
-    // Randomize X within road limits
-    const x = ROAD_LEFT_LIMIT + Math.random() * (ROAD_RIGHT_LIMIT - ROAD_LEFT_LIMIT);
-
-    state.obstacles.push({
-        type: type,
-        x: x,
-        y: -50 // Start above screen
-    });
+    const s = OBSTACLE_SIZE[type];
+    const x = ROAD_LEFT + s.w / 2 + 4 + Math.random() * (ROAD_RIGHT - ROAD_LEFT - s.w - 8);
+    // 車は少し向かってくる、牛と柵は道に止まっている
+    const speed = type === 'car' ? 2.5 : 0;
+    state.obstacles.push({ type, x, y: -60, speed });
 }
 
-function checkCollision(rect1, rect2) {
-    return (rect1.x < rect2.x + rect2.w &&
-            rect1.x + rect1.w > rect2.x &&
-            rect1.y < rect2.y + rect2.h &&
-            rect1.y + rect1.h > rect2.y);
+function checkCollision(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
-function draw() {
-    ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+// ---- 描く ----
+function draw(timestamp) {
+    ctx.clearRect(0, 0, W, H);
     drawRoad();
     drawObstacles();
-    if (!state.isCrash || Math.floor(Date.now() / 200) % 2 === 0) { // Blink if crash
-        drawBike(state.bikeX, CANVAS_HEIGHT - 100);
+
+    const by = bikeY();
+    if (!state.isCrash || Math.floor(timestamp / 200) % 2 === 0) {
+        drawBike(state.bikeX, by);
     }
+    drawSobaStack(by);
 
     if (state.isCrash) {
-        ctx.fillStyle = "white";
-        ctx.strokeStyle = "black";
-        ctx.lineWidth = 2;
-        ctx.font = "bold 30px Arial";
-        ctx.textAlign = "center";
-        ctx.fillText("連打で復帰！(SPACE / タップ)", CANVAS_WIDTH/2, CANVAS_HEIGHT/2);
-        ctx.strokeText("連打で復帰！(SPACE / タップ)", CANVAS_WIDTH/2, CANVAS_HEIGHT/2);
-    }
-}
-
-function drawObstacles() {
-    ctx.font = '60px Arial';
-    ctx.textAlign = 'center';
-    for (const obs of state.obstacles) {
-        ctx.fillText(obs.type, obs.x, obs.y);
+        drawFallenSoba(by, timestamp);
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 30px "Hiragino Maru Gothic ProN", sans-serif';
+        ctx.shadowColor = 'rgba(0,0,0,0.85)';
+        ctx.shadowBlur = 6;
+        ctx.fillText('ぶつかった！', W / 2, H * 0.36);
+        ctx.font = 'bold 22px "Hiragino Maru Gothic ProN", sans-serif';
+        ctx.fillText(`れんだで つみなおそう  ${state.sobaCount} / 5`, W / 2, H * 0.36 + 40);
+        ctx.shadowBlur = 0;
     }
 }
 
 function drawRoad() {
-    // Asphalt
-    ctx.fillStyle = '#555';
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    // 歩道（左右）
+    ctx.fillStyle = '#8fa37a';
+    ctx.fillRect(0, 0, W, H);
+    // 歩道の継ぎ目（流れているのが分かるように）
+    ctx.fillStyle = '#7f9469';
+    for (let y = -100 + state.roadOffset; y < H; y += 50) {
+        ctx.fillRect(0, y, ROAD_LEFT - 8, 4);
+        ctx.fillRect(ROAD_RIGHT + 8, y, ROAD_LEFT - 8, 4);
+    }
 
-    // White Lines
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 10;
-    ctx.setLineDash([40, 60]);
-    ctx.lineDashOffset = -state.roadOffset;
+    // 道
+    ctx.fillStyle = '#5a5a5a';
+    ctx.fillRect(ROAD_LEFT - 8, 0, ROAD_RIGHT - ROAD_LEFT + 16, H);
 
-    // Center Line
-    ctx.beginPath();
-    ctx.moveTo(CANVAS_WIDTH / 2, 0);
-    ctx.lineTo(CANVAS_WIDTH / 2, CANVAS_HEIGHT);
-    ctx.stroke();
+    // 道の端の白線
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(ROAD_LEFT - 2, 0, 6, H);
+    ctx.fillRect(ROAD_RIGHT - 4, 0, 6, H);
 
-    // Side Lines
-    ctx.setLineDash([]);
-    ctx.lineWidth = 20;
-    // Left
-    ctx.beginPath();
-    ctx.moveTo(100, 0);
-    ctx.lineTo(100, CANVAS_HEIGHT);
-    ctx.stroke();
-    // Right
-    ctx.beginPath();
-    ctx.moveTo(CANVAS_WIDTH - 100, 0);
-    ctx.lineTo(CANVAS_WIDTH - 100, CANVAS_HEIGHT);
-    ctx.stroke();
-}
-
-function drawBike(x, y) {
-    ctx.textAlign = 'center';
-    ctx.font = '60px Arial';
-    ctx.fillStyle = '#000'; // Ensure visibility if emoji rendering fails to monochrome
-    ctx.fillText('🛵', x, y);
-
-    for (let i = 0; i < state.sobaCount; i++) {
-        const sobaX = state.sobaPositions[i];
-        const sobaY = y - 50 - (i * 25);
-        ctx.fillText('🍜', sobaX, sobaY);
+    // 車線の点線
+    const laneW = (ROAD_RIGHT - ROAD_LEFT) / 3;
+    for (let lane = 1; lane < 3; lane++) {
+        const x = ROAD_LEFT + laneW * lane - 3;
+        for (let y = -100 + state.roadOffset; y < H; y += 100) {
+            ctx.fillRect(x, y, 6, 44);
+        }
     }
 }
 
-// Initial draw
-draw();
+function drawObstacles() {
+    for (const obs of state.obstacles) {
+        const s = OBSTACLE_SIZE[obs.type];
+        if (imageReady(obs.type)) {
+            ctx.drawImage(images[obs.type], obs.x - s.w / 2, obs.y - s.h / 2, s.w, s.h);
+        } else if (obs.type === 'car') {
+            drawCarShape(obs.x, obs.y, s);
+        } else if (obs.type === 'barrier') {
+            drawBarrierShape(obs.x, obs.y, s);
+        } else {
+            drawCowShape(obs.x, obs.y, s);
+        }
+    }
+}
+
+function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
+}
+
+// 車（上から見た形。こちらへ向かってくる）
+function drawCarShape(x, y, s) {
+    ctx.fillStyle = '#d93b3b';
+    roundRect(x - s.w / 2, y - s.h / 2, s.w, s.h, 14);
+    ctx.fillStyle = '#9fd3f0';
+    roundRect(x - s.w / 2 + 7, y + s.h / 2 - 32, s.w - 14, 18, 5); // 前の窓（下向き）
+    roundRect(x - s.w / 2 + 8, y - s.h / 2 + 10, s.w - 16, 12, 4); // 後ろの窓
+    ctx.fillStyle = '#ffe9a6';
+    roundRect(x - s.w / 2 + 5, y + s.h / 2 - 8, 10, 5, 2);
+    roundRect(x + s.w / 2 - 15, y + s.h / 2 - 8, 10, 5, 2);
+}
+
+// 工事の柵
+function drawBarrierShape(x, y, s) {
+    ctx.fillStyle = '#777';
+    ctx.fillRect(x - s.w / 2 + 6, y - 4, 5, s.h / 2 + 4);
+    ctx.fillRect(x + s.w / 2 - 11, y - 4, 5, s.h / 2 + 4);
+    const bx = x - s.w / 2, bw = s.w, bh = 18, top = y - s.h / 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(bx, top, bw, bh);
+    ctx.clip();
+    ctx.fillStyle = '#ffd400';
+    ctx.fillRect(bx, top, bw, bh);
+    ctx.fillStyle = '#222';
+    for (let i = -bh; i < bw; i += 16) {
+        ctx.beginPath();
+        ctx.moveTo(bx + i, top + bh);
+        ctx.lineTo(bx + i + 8, top + bh);
+        ctx.lineTo(bx + i + 8 + bh, top);
+        ctx.lineTo(bx + i + bh, top);
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+// 牛（上から見た形）
+function drawCowShape(x, y, s) {
+    ctx.fillStyle = '#fafafa';
+    ctx.beginPath();
+    ctx.ellipse(x - 6, y, s.w / 2 - 8, s.h / 2 - 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2b2b2b';
+    ctx.beginPath(); ctx.ellipse(x - 14, y - 6, 9, 7, 0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x + 2, y + 9, 7, 5, -0.3, 0, Math.PI * 2); ctx.fill();
+    // 頭
+    ctx.fillStyle = '#fafafa';
+    ctx.beginPath(); ctx.ellipse(x + s.w / 2 - 10, y, 12, 10, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f2a7a7';
+    ctx.beginPath(); ctx.ellipse(x + s.w / 2 - 3, y, 6, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#c9a36b';
+    ctx.fillRect(x + s.w / 2 - 16, y - 14, 4, 6);
+    ctx.fillRect(x + s.w / 2 - 16, y + 8, 4, 6);
+}
+
+// バイク（後ろから見た形）
+function drawBike(x, y) {
+    if (imageReady('bike')) {
+        ctx.drawImage(images.bike, x - 30, y - 40, 60, 84);
+        return;
+    }
+    const tilt = state.bikeVelocity * 0.02; // 曲がるときに少しだけ傾ける
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+    // 後ろのタイヤ
+    ctx.fillStyle = '#222';
+    roundRect(-7, 18, 14, 26, 6);
+    // 車体
+    ctx.fillStyle = '#f2c230';
+    roundRect(-16, -4, 32, 30, 10);
+    // 人（背中とヘルメット）
+    ctx.fillStyle = '#3a6fd8';
+    roundRect(-14, -24, 28, 26, 10);
+    ctx.fillStyle = '#e8e8e8';
+    ctx.beginPath(); ctx.arc(0, -30, 11, 0, Math.PI * 2); ctx.fill();
+    // ハンドル
+    ctx.fillStyle = '#444';
+    ctx.fillRect(-22, -10, 44, 4);
+    // 後ろの赤いランプ
+    ctx.fillStyle = '#e33';
+    roundRect(-5, 22, 10, 5, 2);
+    ctx.restore();
+}
+
+// おそば1こ（横から見たどんぶり）
+function drawSoba(x, y) {
+    if (imageReady('soba')) {
+        ctx.drawImage(images.soba, x - 22, y - 14, 44, 28);
+        return;
+    }
+    ctx.fillStyle = '#b5652c';
+    ctx.beginPath();
+    ctx.moveTo(x - 20, y - 6);
+    ctx.lineTo(x + 20, y - 6);
+    ctx.quadraticCurveTo(x + 18, y + 12, x, y + 12);
+    ctx.quadraticCurveTo(x - 18, y + 12, x - 20, y - 6);
+    ctx.fill();
+    ctx.fillStyle = '#c9a56a'; // そば
+    ctx.beginPath();
+    ctx.ellipse(x, y - 6, 20, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#4a8c3a'; // ねぎ
+    ctx.fillRect(x - 6, y - 9, 4, 3);
+    ctx.fillRect(x + 3, y - 8, 4, 3);
+}
+
+// バイクの後ろに積んだおそば
+function drawSobaStack(by) {
+    for (let i = 0; i < state.sobaCount; i++) {
+        drawSoba(state.sobaPositions[i], by - 58 - i * 20);
+    }
+}
+
+// ぶつかったときに落ちたおそば
+function drawFallenSoba(by, timestamp) {
+    const t = Math.min((timestamp - state.crashAt) / 400, 1);
+    for (let i = state.sobaCount; i < 5; i++) {
+        const dir = i % 2 === 0 ? -1 : 1;
+        const x = state.bikeX + dir * (40 + i * 14) * t;
+        const y = by - 58 - i * 20 + (60 + i * 18) * t;
+        drawSoba(x, y);
+    }
+}
+
+draw(0);
 requestAnimationFrame(gameLoop);
