@@ -1,4 +1,4 @@
-// デリソバ・リバイバル v1.1.0（縦長の画面）
+// デリソバ・リバイバル v1.2.0（縦長の画面・画像）
 
 // ---- 画面の大きさ ----
 // 横幅は400で固定し、縦は画面の縦横比に合わせて決める（スマホ 375×812 なら 約866）
@@ -19,11 +19,22 @@ const BIKE_FROM_BOTTOM = 130;       // バイクの位置（画面の下から�
 // ---- 障害物 ----
 const OBSTACLE_SPAWN_RATE = 900;    // ms
 const OBSTACLE_TYPES = ['car', 'barrier', 'cow'];
-const OBSTACLE_SIZE = { car: { w: 54, h: 86 }, barrier: { w: 74, h: 34 }, cow: { w: 70, h: 52 } };
+const OBSTACLE_SIZE = { car: { w: 58, h: 72 }, barrier: { w: 84, h: 51 }, cow: { w: 80, h: 56 } };
+
+// ---- バイクとおそばの大きさ ----
+const BIKE_SIZE = { w: 58, h: 96 };
+const SOBA_SIZE = { w: 42, h: 34 };
+const SOBA_BASE = 62;   // いちばん下のおそばの位置（バイクの真ん中から上へ）
+const SOBA_STEP = 22;   // おそばを重ねる間隔
 
 // ---- 画像（届いたらここに足す。足していないものは図形で描く） ----
-// 例：bike: 'images/bike.webp'
-const IMAGE_FILES = {};
+const IMAGE_FILES = {
+    bike: 'images/bike.webp',
+    soba: 'images/soba.webp',
+    car: 'images/car.webp',
+    barrier: 'images/barrier.webp',
+    cow: 'images/cow.webp'
+};
 const images = {};
 for (const [key, src] of Object.entries(IMAGE_FILES)) {
     const img = new Image();
@@ -266,7 +277,7 @@ function update(deltaTime, timestamp) {
     }
 
     const by = bikeY();
-    const bikeHitbox = { x: state.bikeX - 18, y: by - 30, w: 36, h: 64 };
+    const bikeHitbox = { x: state.bikeX - 20, y: by - 40, w: 40, h: 82 };
     for (let i = state.obstacles.length - 1; i >= 0; i--) {
         const obs = state.obstacles[i];
         obs.y += (ROAD_SPEED + obs.speed) * f;
@@ -430,7 +441,12 @@ function drawCowShape(x, y, s) {
 // バイク（後ろから見た形）
 function drawBike(x, y) {
     if (imageReady('bike')) {
-        ctx.drawImage(images.bike, x - 30, y - 40, 60, 84);
+        const tilt = state.bikeVelocity * 0.012; // 曲がるときに少しだけ傾ける
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(tilt);
+        ctx.drawImage(images.bike, -BIKE_SIZE.w / 2, -BIKE_SIZE.h / 2, BIKE_SIZE.w, BIKE_SIZE.h);
+        ctx.restore();
         return;
     }
     const tilt = state.bikeVelocity * 0.02; // 曲がるときに少しだけ傾ける
@@ -460,7 +476,7 @@ function drawBike(x, y) {
 // おそば1こ（横から見たどんぶり）
 function drawSoba(x, y) {
     if (imageReady('soba')) {
-        ctx.drawImage(images.soba, x - 22, y - 14, 44, 28);
+        ctx.drawImage(images.soba, x - SOBA_SIZE.w / 2, y - SOBA_SIZE.h / 2, SOBA_SIZE.w, SOBA_SIZE.h);
         return;
     }
     ctx.fillStyle = '#b5652c';
@@ -482,7 +498,7 @@ function drawSoba(x, y) {
 // バイクの後ろに積んだおそば
 function drawSobaStack(by) {
     for (let i = 0; i < state.sobaCount; i++) {
-        drawSoba(state.sobaPositions[i], by - 58 - i * 20);
+        drawSoba(state.sobaPositions[i], by - SOBA_BASE - i * SOBA_STEP);
     }
 }
 
@@ -492,7 +508,7 @@ function drawFallenSoba(by, timestamp) {
     for (let i = state.sobaCount; i < 5; i++) {
         const dir = i % 2 === 0 ? -1 : 1;
         const x = state.bikeX + dir * (40 + i * 14) * t;
-        const y = by - 58 - i * 20 + (60 + i * 18) * t;
+        const y = by - SOBA_BASE - i * SOBA_STEP + (60 + i * 18) * t;
         drawSoba(x, y);
     }
 }
