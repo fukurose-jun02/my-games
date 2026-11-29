@@ -1,4 +1,4 @@
-// デリソバ・リバイバル v1.2.0（縦長の画面・画像）
+// デリソバ・リバイバル v1.3.0（縦長の画面・画像・音）
 
 // ---- 画面の大きさ ----
 // 横幅は400で固定し、縦は画面の縦横比に合わせて決める（スマホ 375×812 なら 約866）
@@ -91,6 +91,7 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') keys[e.code] = true;
     if (e.code === 'Space') {
         e.preventDefault();
+        Sound.unlock();
         if (!state.isPlaying && !state.isCrash) startGame();
         else if (state.isCrash) recoverSoba();
     }
@@ -134,6 +135,7 @@ function handleTouchSteer(e) {
 
 canvas.addEventListener('touchstart', (e) => {
     e.preventDefault();
+    Sound.unlock();
     if (state.isCrash) { recoverSoba(); return; }
     handleTouchSteer(e);
 }, { passive: false });
@@ -145,8 +147,9 @@ canvas.addEventListener('touchend', () => {
 // スタート・結果の画面をタップして始める（「やめる」は除く）
 const messageOverlay = document.getElementById('message-overlay');
 function startFromOverlay(e) {
-    if (e.target.closest('.quit-link')) return;
+    if (e.target.closest('.quit-link, .sound-btn')) return;
     e.preventDefault();
+    Sound.unlock();
     if (!state.isPlaying && !state.isCrash) startGame();
 }
 messageOverlay.addEventListener('touchstart', startFromOverlay, { passive: false });
@@ -183,6 +186,8 @@ function startGame() {
     state.lastSpawnTime = performance.now();
     setHud();
     messageOverlay.classList.add('hidden');
+    Sound.se('start');
+    Sound.startBgm();
 
     if (window.gameTimer) clearInterval(window.gameTimer);
     window.gameTimer = setInterval(() => {
@@ -190,6 +195,7 @@ function startGame() {
             state.time--;
             setHud();
             if (state.time <= 0) gameOver(false);
+            else if (state.time <= 10) Sound.se('tick'); // のこり10びょうから、毎秒あせらせる
         }
     }, 1000);
 }
@@ -199,6 +205,8 @@ function gameOver(win) {
     state.isCrash = false;
     keys.ArrowLeft = false; keys.ArrowRight = false;
     clearInterval(window.gameTimer);
+    Sound.stopBgm(0.3);
+    Sound.se(win ? 'goal' : 'timeup');
     const title = document.getElementById('message-title');
     const sub = document.getElementById('message-subtitle');
     document.getElementById('message-howto').style.display = 'none';
@@ -224,6 +232,8 @@ function crash(timestamp) {
     state.bikeVelocity = 0;
     keys.ArrowLeft = false; keys.ArrowRight = false;
     setHud();
+    Sound.se('crash');
+    Sound.setBgmQuiet(true);
 }
 
 function recoverSoba() {
@@ -231,8 +241,11 @@ function recoverSoba() {
     state.sobaCount = Math.min(state.sobaCount + 1, 5);
     state.sobaPositions[state.sobaCount - 1] = state.bikeX;
     setHud();
+    if (state.sobaCount < 5) Sound.se('stack');
 
     if (state.sobaCount === 5) {
+        Sound.se('ready');
+        Sound.setBgmQuiet(false);
         state.isCrash = false;
         // すぐまたぶつからないよう、バイクの近くの障害物を消す
         state.obstacles = state.obstacles.filter(o => o.y < bikeY() - 260);
@@ -512,6 +525,32 @@ function drawFallenSoba(by, timestamp) {
         drawSoba(x, y);
     }
 }
+
+// ---- おと あり／なし のボタン ----
+const SPEAKER_ON_SVG = '<svg class="ico speaker" viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M3 9h4l5-4v14l-5-4H3z"/><path class="line" d="M15.5 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12"/></svg>';
+const SPEAKER_OFF_SVG = '<svg class="ico speaker" viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="M3 9h4l5-4v14l-5-4H3z"/><path class="line" d="M16 9l6 6M22 9l-6 6"/></svg>';
+function updateSoundButtons() {
+    const on = !Sound.isMuted();
+    for (const id of ['soundBtn', 'soundBtn2']) {
+        const b = document.getElementById(id);
+        b.innerHTML = on ? SPEAKER_ON_SVG : SPEAKER_OFF_SVG;
+        b.setAttribute('aria-label', on ? 'おと あり' : 'おと なし');
+    }
+}
+for (const id of ['soundBtn', 'soundBtn2']) {
+    document.getElementById(id).addEventListener('click', (e) => {
+        e.stopPropagation();
+        Sound.setMuted(!Sound.isMuted());
+        if (!Sound.isMuted()) { Sound.unlock(); Sound.se('start'); }
+        updateSoundButtons();
+    });
+}
+updateSoundButtons();
+
+// 画面を離れたら音を止め、戻ったら続ける
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) Sound.pause(); else Sound.resume();
+});
 
 draw(0);
 requestAnimationFrame(gameLoop);
