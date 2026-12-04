@@ -3,32 +3,33 @@
 <head>
 <script>/* github.io で開かれたときは Cloudflare の同じページへ移動 */ if (location.hostname === "fukurose-jun02.github.io") location.replace("https://my-games.fukuchan-app.workers.dev" + location.pathname.replace(/^\/my-games/, "") + location.search + location.hash);</script>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>デリソバ・リバイバル</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <div id="game-container">
+        <canvas id="game-canvas"></canvas>
         <div id="hud">
-            <div class="hud-item">
-                <span class="label">残り距離</span>
-                <span id="distance">1000</span> m
-            </div>
-            <div class="hud-item">
-                <span class="label">制限時間</span>
-                <span id="time">60</span> 秒
-            </div>
-            <div class="hud-item">
-                <span class="label">そば</span>
-                <span id="soba-count">5</span>
-            </div>
+            <div class="hud-item"><span class="label">のこり</span><span><span id="distance">1000</span>m</span></div>
+            <div class="hud-item"><span class="label">じかん</span><span><span id="time">60</span>びょう</span></div>
+            <div class="hud-item"><span class="label">せいろ</span><span id="soba-count">5</span></div>
         </div>
-        <canvas id="game-canvas" width="800" height="600"></canvas>
-        <div id="message-overlay">
-            <h1 id="message-title">START</h1>
-            <p id="message-subtitle">タップ / Space でスタート</p>
+        <button class="sound-btn sound-btn-play" id="soundBtn" aria-label="おと"></button>
+        <div id="message-overlay" data-mode="start">
+            <img id="message-art" src="images/title.webp" alt="">
+            <div id="message-body">
+                <h1 id="message-title">デリソバ・<br>リバイバル</h1>
+                <p id="message-subtitle">せいろを 5まい のせたまま とどけよう</p>
+                <p id="message-howto">ゆびで さゆうに うごかす<br>ぶつかったら れんだで つみなおす</p>
+                <p id="message-start">タップで スタート</p>
+            </div>
+            <a class="quit-link" href="../">× やめる</a>
+            <button class="sound-btn sound-btn-start" id="soundBtn2" aria-label="おと"></button>
+            <div class="version">v1.5.0</div>
         </div>
     </div>
+    <script src="sound.js"></script>
     <script src="game.js"></script>
 </body>
 </html>
