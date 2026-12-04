@@ -2,12 +2,12 @@ html, body {
     margin: 0;
     padding: 0;
     height: 100%;
-    background-color: #3c4a3a;
+    background-color: #1d130c;
     overflow: hidden;
     -webkit-user-select: none;
     user-select: none;
     touch-action: none;
-    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif;
+    font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", sans-serif;
 }
 
 body {
@@ -22,6 +22,7 @@ body {
     width: min(100vw, 56dvh);
     height: 100dvh;
     overflow: hidden;
+    container-type: inline-size;
 }
 
 canvas {
@@ -31,18 +32,27 @@ canvas {
     touch-action: none;
 }
 
-/* 上の表示：文字だけ */
+/* 文字のふち（マンガ風）。どの背景の上でも読めるようにする */
+.outlined {
+    text-shadow:
+        -3px -3px 0 #2a1408, 3px -3px 0 #2a1408, -3px 3px 0 #2a1408, 3px 3px 0 #2a1408,
+        0 -3px 0 #2a1408, 0 3px 0 #2a1408, -3px 0 0 #2a1408, 3px 0 0 #2a1408;
+}
+
+/* 上の表示：文字だけ（読みやすいよう、上から薄く暗くする） */
 #hud {
     position: absolute;
-    top: calc(env(safe-area-inset-top, 0px) + 8px);
+    top: 0;
     left: 0;
     right: 0;
     display: flex;
     justify-content: space-around;
-    color: #fff;
-    font-weight: bold;
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 0 24px;
+    background: linear-gradient(to bottom, rgba(30, 14, 4, 0.6), rgba(30, 14, 4, 0));
+    color: #fff3cf;
+    font-weight: 900;
     font-size: 22px;
-    text-shadow: 0 0 4px rgba(0, 0, 0, 0.8), 0 0 2px rgba(0, 0, 0, 0.8);
+    text-shadow: 0 0 4px rgba(30, 14, 4, 0.9), 0 0 2px rgba(30, 14, 4, 0.9);
     pointer-events: none;
     z-index: 10;
 }
@@ -56,68 +66,152 @@ canvas {
 
 .label {
     font-size: 13px;
-    color: #ffe27a;
+    color: #ffd95a;
 }
 
+/* ---- スタート・結果の画面 ---- */
 #message-overlay {
     position: absolute;
     inset: 0;
-    background-color: rgba(0, 0, 0, 0.62);
     display: flex;
     flex-direction: column;
-    justify-content: center;
     align-items: center;
     text-align: center;
-    color: #fff;
+    overflow: hidden;
+    background-color: #fa793e;   /* スタート画面の絵の空と同じ色（絵の上の空きを埋める） */
+    color: #fff3cf;
     z-index: 20;
     touch-action: none;
-    padding: 0 20px;
+}
+
+#message-overlay[data-mode="goal"],
+#message-overlay[data-mode="timeup"] {
+    background-color: #1d130c;
 }
 
 #message-overlay.hidden {
     display: none;
 }
 
-#message-title {
-    font-size: 34px;
-    color: #ffcc00;
-    margin: 0;
+#message-art {
+    display: block;
+    width: 100%;
+    height: auto;
 }
 
+/* スタート：絵を下にそろえ、上の空に文字を重ねる */
+#message-overlay[data-mode="start"] #message-art {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    /* 絵の上の端を、空の色にとけ込ませる */
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 12%);
+}
+
+/* 結果：絵は上、文字は下 */
+#message-overlay:not([data-mode="start"]) #message-art {
+    position: relative;
+    margin-top: calc(env(safe-area-inset-top, 0px) + 56px);
+}
+
+#message-body {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0 20px;
+}
+
+#message-overlay[data-mode="start"] #message-body {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 9dvh);
+}
+
+#message-overlay:not([data-mode="start"]) #message-body {
+    padding-top: 18px;
+}
+
+#message-title {
+    margin: 0;
+    font-weight: 900;
+    font-size: 32px;
+    font-size: 13cqw;
+    line-height: 1.12;
+    color: #fff3cf;
+    text-shadow:
+        -4px -4px 0 #2a1408, 4px -4px 0 #2a1408, -4px 4px 0 #2a1408, 4px 4px 0 #2a1408,
+        0 -4px 0 #2a1408, 0 4px 0 #2a1408, -4px 0 0 #2a1408, 4px 0 0 #2a1408,
+        6px 6px 0 #2a1408;
+}
+
+#message-overlay:not([data-mode="start"]) #message-title {
+    font-size: 40px;
+    font-size: 11cqw;
+}
+
+#message-overlay[data-mode="goal"] #message-title { color: #ffe27a; }
+#message-overlay[data-mode="timeup"] #message-title { color: #ff9a7a; }
+
 #message-subtitle {
+    margin: 12px 0 0;
+    font-size: 17px;
+    font-weight: 900;
+    color: #3a1a08;
+}
+
+#message-overlay:not([data-mode="start"]) #message-subtitle {
+    color: #fff3cf;
     font-size: 18px;
-    margin: 14px 0 0;
 }
 
 #message-howto {
+    margin: 16px 0 0;
     font-size: 15px;
+    font-weight: 700;
     line-height: 1.7;
-    color: #ddd;
-    margin: 22px 0 0;
+    color: #3a1a08;
+}
+
+#message-overlay:not([data-mode="start"]) #message-howto {
+    display: none;
 }
 
 #message-start {
-    font-size: 24px;
-    font-weight: bold;
-    color: #ffcc00;
-    margin: 36px 0 0;
+    margin: 26px 0 0;
+    font-size: 25px;
+    font-weight: 900;
+    color: #fff3cf;
+    text-shadow:
+        -3px -3px 0 #2a1408, 3px -3px 0 #2a1408, -3px 3px 0 #2a1408, 3px 3px 0 #2a1408,
+        0 -3px 0 #2a1408, 0 3px 0 #2a1408, -3px 0 0 #2a1408, 3px 0 0 #2a1408;
     animation: blink 1.2s ease-in-out infinite;
 }
 
+#message-overlay:not([data-mode="start"]) #message-start {
+    margin-top: 20px;
+    font-size: 23px;
+    color: #ffd95a;
+}
+
 @keyframes blink {
-    50% { opacity: 0.35; }
+    50% { opacity: 0.4; }
 }
 
 .quit-link {
     position: absolute;
-    top: calc(env(safe-area-inset-top, 0px) + 12px);
+    top: calc(env(safe-area-inset-top, 0px) + 14px);
     right: 16px;
-    color: #fff;
+    z-index: 2;
     font-size: 16px;
-    font-weight: bold;
+    font-weight: 900;
+    color: #fff3cf;
     text-decoration: none;
+    text-shadow:
+        -2px -2px 0 #2a1408, 2px -2px 0 #2a1408, -2px 2px 0 #2a1408, 2px 2px 0 #2a1408,
+        0 -2px 0 #2a1408, 0 2px 0 #2a1408, -2px 0 0 #2a1408, 2px 0 0 #2a1408;
 }
 
+/* ---- おと あり／なし ---- */
 .sound-btn {
     background: none;
     border: none;
@@ -126,13 +220,19 @@ canvas {
     line-height: 0;
     touch-action: manipulation;
 }
-.sound-btn .speaker { width: 34px; height: 34px; filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.8)); }
-.sound-btn .speaker .body { fill: #fff; }
-.sound-btn .speaker .line { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; }
+.sound-btn .speaker { width: 34px; height: 34px; filter: drop-shadow(0 0 3px rgba(30, 14, 4, 0.9)); }
+.sound-btn .speaker .body { fill: #fff3cf; }
+.sound-btn .speaker .line { fill: none; stroke: #fff3cf; stroke-width: 2.2; stroke-linecap: round; }
 .sound-btn:active { opacity: 0.6; }
-.sound-btn-start { margin-top: 18px; }
-.sound-btn-start .speaker { width: 40px; height: 40px; }
-/* 遊んでいる間は右下に置く */
+
+/* スタート・結果の画面では左上 */
+.sound-btn-start {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 6px);
+    left: 8px;
+    z-index: 2;
+}
+/* 遊んでいる間は右下 */
 .sound-btn-play {
     position: absolute;
     right: 8px;
@@ -143,6 +243,17 @@ canvas {
 .version {
     position: absolute;
     bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+    z-index: 2;
     font-size: 11px;
-    color: #bbb;
+    color: #fff3cf;
+    opacity: 0.7;
+}
+
+/* 縦が短い画面（小さいスマホ）：スタート画面の文字を上に詰めて、右下のせいろの絵と重ならないようにする */
+@media (min-aspect-ratio: 5/9) {
+    #message-overlay[data-mode="start"] #message-body { padding-top: calc(env(safe-area-inset-top, 0px) + 4dvh); }
+    #message-overlay[data-mode="start"] #message-title { font-size: 11.4cqw; }
+    #message-overlay[data-mode="start"] #message-subtitle { margin-top: 8px; font-size: 16px; }
+    #message-overlay[data-mode="start"] #message-howto { margin-top: 10px; font-size: 14px; line-height: 1.55; }
+    #message-overlay[data-mode="start"] #message-start { margin-top: 12px; font-size: 23px; }
 }

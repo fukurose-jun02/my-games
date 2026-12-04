@@ -13,17 +13,20 @@
         <div id="hud">
             <div class="hud-item"><span class="label">のこり</span><span><span id="distance">1000</span>m</span></div>
             <div class="hud-item"><span class="label">じかん</span><span><span id="time">60</span>びょう</span></div>
-            <div class="hud-item"><span class="label">そば</span><span id="soba-count">5</span></div>
+            <div class="hud-item"><span class="label">せいろ</span><span id="soba-count">5</span></div>
         </div>
         <button class="sound-btn sound-btn-play" id="soundBtn" aria-label="おと"></button>
-        <div id="message-overlay">
-            <h1 id="message-title">デリソバ・リバイバル</h1>
-            <p id="message-subtitle">おそばを 5こ のせたまま とどけよう</p>
-            <p id="message-howto">ゆびで さゆうに うごかす<br>ぶつかったら れんだで つみなおす</p>
-            <p id="message-start">タップで スタート</p>
+        <div id="message-overlay" data-mode="start">
+            <img id="message-art" src="images/title.webp" alt="">
+            <div id="message-body">
+                <h1 id="message-title">デリソバ・<br>リバイバル</h1>
+                <p id="message-subtitle">せいろを 5まい のせたまま とどけよう</p>
+                <p id="message-howto">ゆびで さゆうに うごかす<br>ぶつかったら れんだで つみなおす</p>
+                <p id="message-start">タップで スタート</p>
+            </div>
             <a class="quit-link" href="../">× やめる</a>
             <button class="sound-btn sound-btn-start" id="soundBtn2" aria-label="おと"></button>
-            <div class="version">v1.4.0</div>
+            <div class="version">v1.5.0</div>
         </div>
     </div>
     <script src="sound.js"></script>

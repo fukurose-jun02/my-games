@@ -1,39 +1,46 @@
-// デリソバ・リバイバル v1.4.0（縦長の画面・画像・音・BGM）
+// デリソバ・リバイバル v1.5.0（縦長の画面・昭和の漫画風の絵・音・BGM）
 
 // ---- 画面の大きさ ----
 // 横幅は400で固定し、縦は画面の縦横比に合わせて決める（スマホ 375×812 なら 約866）
 const W = 400;
 let H = 800;
 
-// ---- 走り・操作 ----
+// ---- 道（道の背景の絵 images/bg-road.webp の、茶色い部分の左右の端） ----
+const ROAD_LEFT = 54;
+const ROAD_RIGHT = 346;
+const ROAD_SPEED = 9;               // 1コマ（1/60秒）で道が流れる量
+
+// ---- バイク（images/bike.webp。2人乗り） ----
 const ACCELERATION = 0.8;
 const FRICTION = 0.88;
 const MAX_SPEED = 10;
-const ROAD_LEFT = 50;               // 道の左端
-const ROAD_RIGHT = W - 50;          // 道の右端
-const BIKE_MIN_X = ROAD_LEFT + 28;
-const BIKE_MAX_X = ROAD_RIGHT - 28;
-const ROAD_SPEED = 9;               // 1コマ（1/60秒）で道が流れる量
-const BIKE_FROM_BOTTOM = 130;       // バイクの位置（画面の下から）
+const BIKE_SIZE = { w: 92.3, h: 140 };
+const BIKE_PIVOT_X = 32.1;          // 絵の左端から、車体の左右の中心まで
+const TRAY = { dx: 38.9, up: 128.7 }; // 車体の中心の真下から見た、お盆の位置（右へ dx、上へ up）
+const BIKE_MIN_X = ROAD_LEFT + 24;  // 車体が道から出ないように（お盆は歩道の上に出てよい）
+const BIKE_MAX_X = ROAD_RIGHT - 24;
+const BIKE_BOTTOM_MARGIN = 64;      // バイクの下の端（画面の下から）
+const BIKE_HIT = { w: 48, h: 98, top: 104 }; // ぶつかる範囲（車体だけ。お盆は入れない）
+
+// ---- せいろ（お盆の上に5まい積む） ----
+const SEIRO_COUNT = 5;
+const SEIRO_SIZE = { w: 44, h: 17.2 };
+const SEIRO_STEP = 11;              // 積み重ねる間隔
+const SEIRO_BASE = 9;               // いちばん下のせいろの真ん中の、お盆からの高さ
 
 // ---- 障害物 ----
 const OBSTACLE_SPAWN_RATE = 900;    // ms
 const OBSTACLE_TYPES = ['car', 'barrier', 'cow'];
-const OBSTACLE_SIZE = { car: { w: 58, h: 72 }, barrier: { w: 84, h: 51 }, cow: { w: 80, h: 56 } };
+const OBSTACLE_SIZE = { car: { w: 72, h: 87 }, barrier: { w: 92, h: 53 }, cow: { w: 90, h: 66 } };
 
-// ---- バイクとおそばの大きさ ----
-const BIKE_SIZE = { w: 58, h: 96 };
-const SOBA_SIZE = { w: 42, h: 34 };
-const SOBA_BASE = 62;   // いちばん下のおそばの位置（バイクの真ん中から上へ）
-const SOBA_STEP = 22;   // おそばを重ねる間隔
-
-// ---- 画像（届いたらここに足す。足していないものは図形で描く） ----
+// ---- 画像 ----
 const IMAGE_FILES = {
     bike: 'images/bike.webp',
-    soba: 'images/soba.webp',
+    seiro: 'images/seiro.webp',
     car: 'images/car.webp',
     barrier: 'images/barrier.webp',
-    cow: 'images/cow.webp'
+    cow: 'images/cow.webp',
+    road: 'images/bg-road.webp'
 };
 const images = {};
 for (const [key, src] of Object.entries(IMAGE_FILES)) {
@@ -41,6 +48,10 @@ for (const [key, src] of Object.entries(IMAGE_FILES)) {
     img.src = src;
     images[key] = img;
 }
+// 結果の画面の絵は、先に読み込んでおく
+const RESULT_ART = { goal: 'images/result-goal.webp', timeup: 'images/result-timeup.webp' };
+for (const src of Object.values(RESULT_ART)) new Image().src = src;
+
 function imageReady(key) {
     const img = images[key];
     return img && img.complete && img.naturalWidth > 0;
@@ -50,12 +61,12 @@ function imageReady(key) {
 const state = {
     distance: 1000,
     time: 60,
-    sobaCount: 5,
+    sobaCount: SEIRO_COUNT,
     bikeX: W / 2,
     bikeVelocity: 0,
     lastTime: 0,
     roadOffset: 0,
-    sobaPositions: [W / 2, W / 2, W / 2, W / 2, W / 2],
+    sobaPositions: [],               // 各せいろの左右の位置（お盆より少し遅れてついてくる）
     obstacles: [],
     lastSpawnTime: 0,
     isPlaying: false,
@@ -82,9 +93,30 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-function bikeY() {
-    return H - BIKE_FROM_BOTTOM;
+// バイクの下の端（車輪のあたり）の高さ
+function bikeBottom() {
+    return H - BIKE_BOTTOM_MARGIN;
 }
+
+// 曲がるときの傾き
+function bikeTilt() {
+    return state.bikeVelocity * 0.012;
+}
+
+// お盆の真ん中の位置（バイクが傾くと、高いところにあるお盆は左右にずれる）
+function trayPos() {
+    const t = bikeTilt();
+    return {
+        x: state.bikeX + TRAY.dx * Math.cos(t) + TRAY.up * Math.sin(t),
+        y: bikeBottom() - TRAY.up * Math.cos(t) + TRAY.dx * Math.sin(t)
+    };
+}
+
+function resetSeiroPositions() {
+    const x = trayPos().x;
+    state.sobaPositions = Array.from({ length: SEIRO_COUNT }, () => x);
+}
+resetSeiroPositions();
 
 // ---- 操作 ----
 window.addEventListener('keydown', (e) => {
@@ -144,7 +176,7 @@ canvas.addEventListener('touchend', () => {
     keys.ArrowLeft = false; keys.ArrowRight = false;
 }, { passive: false });
 
-// スタート・結果の画面をタップして始める（「やめる」は除く）
+// スタート・結果の画面をタップして始める（「やめる」と「おと」は除く）
 const messageOverlay = document.getElementById('message-overlay');
 function startFromOverlay(e) {
     if (e.target.closest('.quit-link, .sound-btn')) return;
@@ -178,10 +210,10 @@ function startGame() {
     state.isCrash = false;
     state.distance = 1000;
     state.time = 60;
-    state.sobaCount = 5;
+    state.sobaCount = SEIRO_COUNT;
     state.bikeX = W / 2;
     state.bikeVelocity = 0;
-    state.sobaPositions = [W / 2, W / 2, W / 2, W / 2, W / 2];
+    resetSeiroPositions();
     state.obstacles = [];
     state.lastSpawnTime = performance.now();
     setHud();
@@ -207,24 +239,24 @@ function gameOver(win) {
     clearInterval(window.gameTimer);
     Sound.stopBgm(0.3);
     Sound.se(win ? 'goal' : 'timeup');
+
     const title = document.getElementById('message-title');
     const sub = document.getElementById('message-subtitle');
-    document.getElementById('message-howto').style.display = 'none';
     document.getElementById('message-start').innerText = 'タップで もういちど';
+    document.getElementById('message-art').src = win ? RESULT_ART.goal : RESULT_ART.timeup;
+    messageOverlay.dataset.mode = win ? 'goal' : 'timeup';
     messageOverlay.classList.remove('hidden');
 
     if (win) {
         title.innerText = 'ゴール！';
-        title.style.color = '#7dff6b';
-        sub.innerText = `おそばが とどいたよ（のこり ${state.time}びょう）`;
+        sub.innerText = `せいろが とどいたよ（のこり ${state.time}びょう）`;
     } else {
         title.innerText = 'じかんぎれ';
-        title.style.color = '#ff6b6b';
         sub.innerText = `あと ${Math.ceil(state.distance)}m だった`;
     }
 }
 
-// ぶつかると、おそばが落ちて止まる。連打で5こ積みなおすと走り出す
+// ぶつかると、せいろが落ちて止まる。連打で5まい積みなおすと走り出す
 function crash(timestamp) {
     state.isCrash = true;
     state.crashAt = timestamp;
@@ -238,17 +270,17 @@ function crash(timestamp) {
 
 function recoverSoba() {
     if (!state.isCrash) return;
-    state.sobaCount = Math.min(state.sobaCount + 1, 5);
-    state.sobaPositions[state.sobaCount - 1] = state.bikeX;
+    state.sobaCount = Math.min(state.sobaCount + 1, SEIRO_COUNT);
+    state.sobaPositions[state.sobaCount - 1] = trayPos().x;
     setHud();
-    if (state.sobaCount < 5) Sound.se('stack');
+    if (state.sobaCount < SEIRO_COUNT) Sound.se('stack');
 
-    if (state.sobaCount === 5) {
+    if (state.sobaCount === SEIRO_COUNT) {
         Sound.se('ready');
         Sound.setBgmQuiet(false);
         state.isCrash = false;
         // すぐまたぶつからないよう、バイクの近くの障害物を消す
-        state.obstacles = state.obstacles.filter(o => o.y < bikeY() - 260);
+        state.obstacles = state.obstacles.filter(o => o.y < bikeBottom() - 260);
     }
 }
 
@@ -265,7 +297,7 @@ function update(deltaTime, timestamp) {
     }
     document.getElementById('distance').innerText = Math.ceil(state.distance);
 
-    state.roadOffset = (state.roadOffset + ROAD_SPEED * f) % 100;
+    state.roadOffset += ROAD_SPEED * f;
 
     // バイクの左右の動き
     if (keys.ArrowLeft) state.bikeVelocity -= ACCELERATION * f;
@@ -276,9 +308,9 @@ function update(deltaTime, timestamp) {
     if (state.bikeX < BIKE_MIN_X) { state.bikeX = BIKE_MIN_X; state.bikeVelocity = 0; }
     if (state.bikeX > BIKE_MAX_X) { state.bikeX = BIKE_MAX_X; state.bikeVelocity = 0; }
 
-    // おそばは少し遅れてついてくる（上のものほど遅れる）
-    let targetX = state.bikeX;
-    for (let i = 0; i < 5; i++) {
+    // せいろは少し遅れてついてくる（上のものほど遅れる）
+    let targetX = trayPos().x;
+    for (let i = 0; i < SEIRO_COUNT; i++) {
         const lerp = Math.min(1, (0.25 - i * 0.035) * f);
         state.sobaPositions[i] += (targetX - state.sobaPositions[i]) * lerp;
         targetX = state.sobaPositions[i];
@@ -289,8 +321,8 @@ function update(deltaTime, timestamp) {
         state.lastSpawnTime = timestamp;
     }
 
-    const by = bikeY();
-    const bikeHitbox = { x: state.bikeX - 20, y: by - 40, w: 40, h: 82 };
+    const bottom = bikeBottom();
+    const bikeHitbox = { x: state.bikeX - BIKE_HIT.w / 2, y: bottom - BIKE_HIT.top, w: BIKE_HIT.w, h: BIKE_HIT.h };
     for (let i = state.obstacles.length - 1; i >= 0; i--) {
         const obs = state.obstacles[i];
         obs.y += (ROAD_SPEED + obs.speed) * f;
@@ -324,52 +356,51 @@ function draw(timestamp) {
     drawRoad();
     drawObstacles();
 
-    const by = bikeY();
     if (!state.isCrash || Math.floor(timestamp / 200) % 2 === 0) {
-        drawBike(state.bikeX, by);
+        drawBike();
     }
-    drawSobaStack(by);
+    drawSeiroStack();
 
     if (state.isCrash) {
-        drawFallenSoba(by, timestamp);
-        ctx.fillStyle = '#fff';
+        drawFallenSeiro(timestamp);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = 'bold 30px "Hiragino Maru Gothic ProN", sans-serif';
-        ctx.shadowColor = 'rgba(0,0,0,0.85)';
-        ctx.shadowBlur = 6;
-        ctx.fillText('ぶつかった！', W / 2, H * 0.36);
-        ctx.font = 'bold 22px "Hiragino Maru Gothic ProN", sans-serif';
-        ctx.fillText(`れんだで つみなおそう  ${state.sobaCount} / 5`, W / 2, H * 0.36 + 40);
-        ctx.shadowBlur = 0;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#2a1408';
+        ctx.fillStyle = '#fff3cf';
+        ctx.font = '900 34px "Hiragino Kaku Gothic ProN", "Hiragino Sans", sans-serif';
+        ctx.lineWidth = 8;
+        ctx.strokeText('ぶつかった！', W / 2, H * 0.34);
+        ctx.fillText('ぶつかった！', W / 2, H * 0.34);
+        const msg = `れんだで つみなおそう  ${state.sobaCount} / ${SEIRO_COUNT}`;
+        ctx.font = '900 21px "Hiragino Kaku Gothic ProN", "Hiragino Sans", sans-serif';
+        ctx.lineWidth = 6;
+        ctx.strokeText(msg, W / 2, H * 0.34 + 44);
+        ctx.fillText(msg, W / 2, H * 0.34 + 44);
     }
 }
 
+// 道：背景の絵を下へ流し、車線の点線は上に描く
 function drawRoad() {
-    // 歩道（左右）
-    ctx.fillStyle = '#8fa37a';
-    ctx.fillRect(0, 0, W, H);
-    // 歩道の継ぎ目（流れているのが分かるように）
-    ctx.fillStyle = '#7f9469';
-    for (let y = -100 + state.roadOffset; y < H; y += 50) {
-        ctx.fillRect(0, y, ROAD_LEFT - 8, 4);
-        ctx.fillRect(ROAD_RIGHT + 8, y, ROAD_LEFT - 8, 4);
+    if (imageReady('road')) {
+        const img = images.road;
+        const th = W * img.naturalHeight / img.naturalWidth;   // 400幅にしたときの高さ
+        const off = state.roadOffset % th;
+        for (let y = off - th; y < H; y += th) {
+            ctx.drawImage(img, 0, y, W, th + 1);                // +1：つなぎ目にすき間が出ないように
+        }
+    } else {
+        ctx.fillStyle = '#866d5f';
+        ctx.fillRect(0, 0, W, H);
     }
 
-    // 道
-    ctx.fillStyle = '#5a5a5a';
-    ctx.fillRect(ROAD_LEFT - 8, 0, ROAD_RIGHT - ROAD_LEFT + 16, H);
-
-    // 道の端の白線
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(ROAD_LEFT - 2, 0, 6, H);
-    ctx.fillRect(ROAD_RIGHT - 4, 0, 6, H);
-
     // 車線の点線
+    ctx.fillStyle = '#f3e3bf';
     const laneW = (ROAD_RIGHT - ROAD_LEFT) / 3;
+    const dashOff = state.roadOffset % 100;
     for (let lane = 1; lane < 3; lane++) {
         const x = ROAD_LEFT + laneW * lane - 3;
-        for (let y = -100 + state.roadOffset; y < H; y += 100) {
+        for (let y = -100 + dashOff; y < H; y += 100) {
             ctx.fillRect(x, y, 6, 44);
         }
     }
@@ -377,152 +408,49 @@ function drawRoad() {
 
 function drawObstacles() {
     for (const obs of state.obstacles) {
+        if (!imageReady(obs.type)) continue;
         const s = OBSTACLE_SIZE[obs.type];
-        if (imageReady(obs.type)) {
-            ctx.drawImage(images[obs.type], obs.x - s.w / 2, obs.y - s.h / 2, s.w, s.h);
-        } else if (obs.type === 'car') {
-            drawCarShape(obs.x, obs.y, s);
-        } else if (obs.type === 'barrier') {
-            drawBarrierShape(obs.x, obs.y, s);
-        } else {
-            drawCowShape(obs.x, obs.y, s);
-        }
+        ctx.drawImage(images[obs.type], obs.x - s.w / 2, obs.y - s.h / 2, s.w, s.h);
     }
 }
 
-function roundRect(x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
-    ctx.fill();
-}
-
-// 車（上から見た形。こちらへ向かってくる）
-function drawCarShape(x, y, s) {
-    ctx.fillStyle = '#d93b3b';
-    roundRect(x - s.w / 2, y - s.h / 2, s.w, s.h, 14);
-    ctx.fillStyle = '#9fd3f0';
-    roundRect(x - s.w / 2 + 7, y + s.h / 2 - 32, s.w - 14, 18, 5); // 前の窓（下向き）
-    roundRect(x - s.w / 2 + 8, y - s.h / 2 + 10, s.w - 16, 12, 4); // 後ろの窓
-    ctx.fillStyle = '#ffe9a6';
-    roundRect(x - s.w / 2 + 5, y + s.h / 2 - 8, 10, 5, 2);
-    roundRect(x + s.w / 2 - 15, y + s.h / 2 - 8, 10, 5, 2);
-}
-
-// 工事の柵
-function drawBarrierShape(x, y, s) {
-    ctx.fillStyle = '#777';
-    ctx.fillRect(x - s.w / 2 + 6, y - 4, 5, s.h / 2 + 4);
-    ctx.fillRect(x + s.w / 2 - 11, y - 4, 5, s.h / 2 + 4);
-    const bx = x - s.w / 2, bw = s.w, bh = 18, top = y - s.h / 2;
+// バイク（うしろから見た、2人乗り）。車体の下の端を中心に、曲がるとき少し傾ける
+function drawBike() {
+    if (!imageReady('bike')) return;
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(bx, top, bw, bh);
-    ctx.clip();
-    ctx.fillStyle = '#ffd400';
-    ctx.fillRect(bx, top, bw, bh);
-    ctx.fillStyle = '#222';
-    for (let i = -bh; i < bw; i += 16) {
-        ctx.beginPath();
-        ctx.moveTo(bx + i, top + bh);
-        ctx.lineTo(bx + i + 8, top + bh);
-        ctx.lineTo(bx + i + 8 + bh, top);
-        ctx.lineTo(bx + i + bh, top);
-        ctx.fill();
-    }
+    ctx.translate(state.bikeX, bikeBottom());
+    ctx.rotate(bikeTilt());
+    ctx.drawImage(images.bike, -BIKE_PIVOT_X, -BIKE_SIZE.h, BIKE_SIZE.w, BIKE_SIZE.h);
     ctx.restore();
 }
 
-// 牛（上から見た形）
-function drawCowShape(x, y, s) {
-    ctx.fillStyle = '#fafafa';
-    ctx.beginPath();
-    ctx.ellipse(x - 6, y, s.w / 2 - 8, s.h / 2 - 4, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#2b2b2b';
-    ctx.beginPath(); ctx.ellipse(x - 14, y - 6, 9, 7, 0.4, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(x + 2, y + 9, 7, 5, -0.3, 0, Math.PI * 2); ctx.fill();
-    // 頭
-    ctx.fillStyle = '#fafafa';
-    ctx.beginPath(); ctx.ellipse(x + s.w / 2 - 10, y, 12, 10, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#f2a7a7';
-    ctx.beginPath(); ctx.ellipse(x + s.w / 2 - 3, y, 6, 7, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#c9a36b';
-    ctx.fillRect(x + s.w / 2 - 16, y - 14, 4, 6);
-    ctx.fillRect(x + s.w / 2 - 16, y + 8, 4, 6);
-}
-
-// バイク（後ろから見た形）
-function drawBike(x, y) {
-    if (imageReady('bike')) {
-        const tilt = state.bikeVelocity * 0.012; // 曲がるときに少しだけ傾ける
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(tilt);
-        ctx.drawImage(images.bike, -BIKE_SIZE.w / 2, -BIKE_SIZE.h / 2, BIKE_SIZE.w, BIKE_SIZE.h);
-        ctx.restore();
-        return;
-    }
-    const tilt = state.bikeVelocity * 0.02; // 曲がるときに少しだけ傾ける
+// せいろ1まい。rot は傾き（ぶつかって落ちるときに使う）
+function drawSeiro(x, y, rot = 0) {
+    if (!imageReady('seiro')) return;
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(tilt);
-    // 後ろのタイヤ
-    ctx.fillStyle = '#222';
-    roundRect(-7, 18, 14, 26, 6);
-    // 車体
-    ctx.fillStyle = '#f2c230';
-    roundRect(-16, -4, 32, 30, 10);
-    // 人（背中とヘルメット）
-    ctx.fillStyle = '#3a6fd8';
-    roundRect(-14, -24, 28, 26, 10);
-    ctx.fillStyle = '#e8e8e8';
-    ctx.beginPath(); ctx.arc(0, -30, 11, 0, Math.PI * 2); ctx.fill();
-    // ハンドル
-    ctx.fillStyle = '#444';
-    ctx.fillRect(-22, -10, 44, 4);
-    // 後ろの赤いランプ
-    ctx.fillStyle = '#e33';
-    roundRect(-5, 22, 10, 5, 2);
+    ctx.rotate(rot);
+    ctx.drawImage(images.seiro, -SEIRO_SIZE.w / 2, -SEIRO_SIZE.h / 2, SEIRO_SIZE.w, SEIRO_SIZE.h);
     ctx.restore();
 }
 
-// おそば1こ（横から見たどんぶり）
-function drawSoba(x, y) {
-    if (imageReady('soba')) {
-        ctx.drawImage(images.soba, x - SOBA_SIZE.w / 2, y - SOBA_SIZE.h / 2, SOBA_SIZE.w, SOBA_SIZE.h);
-        return;
-    }
-    ctx.fillStyle = '#b5652c';
-    ctx.beginPath();
-    ctx.moveTo(x - 20, y - 6);
-    ctx.lineTo(x + 20, y - 6);
-    ctx.quadraticCurveTo(x + 18, y + 12, x, y + 12);
-    ctx.quadraticCurveTo(x - 18, y + 12, x - 20, y - 6);
-    ctx.fill();
-    ctx.fillStyle = '#c9a56a'; // そば
-    ctx.beginPath();
-    ctx.ellipse(x, y - 6, 20, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#4a8c3a'; // ねぎ
-    ctx.fillRect(x - 6, y - 9, 4, 3);
-    ctx.fillRect(x + 3, y - 8, 4, 3);
-}
-
-// バイクの後ろに積んだおそば
-function drawSobaStack(by) {
+// お盆の上に積んだせいろ（下のものから順に描く）
+function drawSeiroStack() {
+    const tray = trayPos();
     for (let i = 0; i < state.sobaCount; i++) {
-        drawSoba(state.sobaPositions[i], by - SOBA_BASE - i * SOBA_STEP);
+        drawSeiro(state.sobaPositions[i], tray.y - SEIRO_BASE - i * SEIRO_STEP);
     }
 }
 
-// ぶつかったときに落ちたおそば
-function drawFallenSoba(by, timestamp) {
-    const t = Math.min((timestamp - state.crashAt) / 400, 1);
-    for (let i = state.sobaCount; i < 5; i++) {
+// ぶつかったときに落ちて飛んだせいろ
+function drawFallenSeiro(timestamp) {
+    const t = Math.min((timestamp - state.crashAt) / 450, 1);
+    const tray = trayPos();
+    for (let i = state.sobaCount; i < SEIRO_COUNT; i++) {
         const dir = i % 2 === 0 ? -1 : 1;
-        const x = state.bikeX + dir * (40 + i * 14) * t;
-        const y = by - SOBA_BASE - i * SOBA_STEP + (60 + i * 18) * t;
-        drawSoba(x, y);
+        const x = tray.x + dir * (26 + i * 15) * t;
+        const y = tray.y - SEIRO_BASE - i * SEIRO_STEP + (110 + i * 22) * t;
+        drawSeiro(x, y, dir * t * (2.2 + i * 0.7));
     }
 }
 
