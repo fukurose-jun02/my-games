@@ -120,7 +120,7 @@ const ART = {};
 ['bg-factory','plate','basket','crane-trolley','claw-arm','bomb','explosion','rail'].forEach(n => {
   const im = new Image();
   im.onload = () => { if(!gameRunning) redrawIdle(); };
-  im.src = 'img/' + n + '.webp?v=1.2.3';
+  im.src = 'img/' + n + '.webp?v=1.2.4';
   ART[n] = im;
 });
 function art(n){ const im = ART[n]; return (im && im.complete && im.naturalWidth) ? im : null; }
@@ -320,10 +320,35 @@ function updateCrane(){
 // ===== 爆弾 =====
 function drawBomb(x, y, angle, scale){
   const im = art('bomb'); if(!im) return;
-  const w = CHAR_R*2.2*(scale||1), h = w*im.height/im.width;
+  const k = (scale||1);
+  const w = CHAR_R*2.2*k, h = w*im.height/im.width;
+  const t = elapsed;
+  // いまにも爆発しそう：ぷるぷるふるえて、ふくらんだりちぢんだりする
+  const shiver = Math.sin(t*1.7)*0.05 + Math.sin(t*0.9)*0.02;
+  const pulse = 1 + 0.045*Math.sin(t*0.45);
   ctx.save();
-  ctx.translate(x, y); ctx.rotate(angle);
-  ctx.drawImage(im, -w/2, -h*0.64, w, h);   // 丸い本体の中心が(x,y)
+  ctx.translate(x, y); ctx.rotate(angle + shiver); ctx.scale(pulse, pulse);
+  ctx.drawImage(im, -w/2, -h*0.64, w, h);   // 丸い本体の中心が(0,0)
+  // 赤い点がチカチカ光る
+  const dotX = -w/2 + w*70/140, dotY = -h*0.64 + h*120/196;
+  const g = 0.35 + 0.35*Math.sin(t*0.5);
+  const grad = ctx.createRadialGradient(dotX, dotY, 0, dotX, dotY, w*0.3);
+  grad.addColorStop(0, 'rgba(255,90,60,'+g+')'); grad.addColorStop(1, 'rgba(255,90,60,0)');
+  ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(dotX, dotY, w*0.3, 0, Math.PI*2); ctx.fill();
+  // 導火線の先の火花（ちらちら）
+  const fx = -w/2 + w*122/140, fy = -h*0.64 + h*5/196;
+  const f = 0.75 + 0.25*Math.sin(t*0.7), u = w/57;
+  ctx.fillStyle = '#ff7a3d'; ctx.beginPath(); ctx.arc(fx, fy, 7*f*u, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#ffd54a'; ctx.beginPath(); ctx.arc(fx, fy, 3.8*f*u, 0, Math.PI*2); ctx.fill();
+  // とび散る小さな火花
+  for(let i = 0; i < 4; i++){
+    const ph = ((t*0.09 + i*0.25) % 1), ang = -Math.PI/2 + (i - 1.5)*0.9 + Math.sin(t*0.3 + i)*0.3;
+    const r = ph*14*u;
+    ctx.globalAlpha = 1 - ph;
+    ctx.fillStyle = i % 2 ? '#ffd54a' : '#ff9a4a';
+    ctx.beginPath(); ctx.arc(fx + Math.cos(ang)*r, fy + Math.sin(ang)*r, 2.2*u*(1-ph*0.5), 0, Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   ctx.restore();
 }
 
@@ -766,7 +791,7 @@ function endGame(){
   let best=TIERS[0];
   for(const t of TIERS){ if(Math.abs(t[0]-score) < Math.abs(best[0]-score)) best=t; }
   const im=document.createElement('img');
-  im.src='img/pile-'+best[0]+'.webp?v=1.2.3'; im.alt='';
+  im.src='img/pile-'+best[0]+'.webp?v=1.2.4'; im.alt='';
   im.style.width=best[1]+'px';
   if(score===0) im.style.opacity='0.4';
   box.appendChild(im);
