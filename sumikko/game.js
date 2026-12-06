@@ -737,37 +737,17 @@ function endGame(){
   document.getElementById('highScoreDisplay').textContent=highScore;
   document.getElementById('finalScore').textContent=score;
   document.getElementById('highScoreResult').textContent=`ベスト: ${highScore}匹`;
-  // 乗せた数だけ、ぬいぐるみを山のように積む（ばらばらに重なる）
+  // 乗せた数に一番近い「ぬいぐるみの山」の絵を出す（同じくらい近いときは少ないほう）
   const box=document.getElementById('resultChars');
   box.innerHTML='';
-  const keys=score>0 ? caughtKeys.slice(0,60) : [CHAR_KEYS[0]];
-  const n=keys.length;
-  // 一番下の段の数：下から b, b-1, ... と並べて n 個ぶん（ぎゅっとかたまった三角の山）
-  let baseN=1; while(baseN*(baseN+1)/2 < n) baseN++;
-  const rows=[]; let left=n, cnt=baseN;
-  while(left>0){ const c=Math.min(cnt,left); rows.push(c); left-=c; cnt=Math.max(1,cnt-1); }
-  const stepXk=0.82, stepYk=0.72;
-  const size=Math.max(22, Math.min(104, Math.floor(270/(stepXk*(baseN-1)+1)), Math.floor(290/(stepYk*(rows.length-1)+1))));
-  const stepX=size*stepXk, stepY=size*stepYk;
-  const boxW=Math.ceil((baseN-1)*stepX+size*1.15), boxH=Math.ceil((rows.length-1)*stepY+size*1.1);
-  box.style.width=boxW+'px'; box.style.height=boxH+'px';
-  let idx=0;
-  rows.forEach((c,r)=>{                       // r=0 が一番下
-    const rowW=(c-1)*stepX+size;
-    const x0=(boxW-rowW)/2;
-    for(let i=0;i<c;i++){
-      const im=document.createElement('img');
-      im.src=CHAR_IMAGES[keys[idx++]]; im.alt='';
-      im.style.width=im.style.height=size+'px';
-      const jx=(Math.random()-0.5)*size*0.12, jy=(Math.random()-0.5)*size*0.1, rot=(Math.random()-0.5)*26;
-      im.style.left=(x0+i*stepX+jx)+'px';
-      im.style.top=(boxH-size-r*stepY+jy)+'px';
-      im.style.transform='rotate('+rot+'deg)';
-      im.style.zIndex=String(r*10+Math.floor(Math.random()*10));   // 上の段ほど手前
-      if(score===0) im.style.opacity='0.4';
-      box.appendChild(im);
-    }
-  });
+  const TIERS=[[1,150],[3,200],[6,240],[10,250],[15,260],[20,270]];
+  let best=TIERS[0];
+  for(const t of TIERS){ if(Math.abs(t[0]-score) < Math.abs(best[0]-score)) best=t; }
+  const im=document.createElement('img');
+  im.src='img/pile-'+best[0]+'.webp?v=1.2.2'; im.alt='';
+  im.style.width=best[1]+'px';
+  if(score===0) im.style.opacity='0.4';
+  box.appendChild(im);
   document.getElementById('startPanel').style.display='none';
   document.getElementById('resultPanel').style.display='';
   document.getElementById('overlay').style.display='flex';
