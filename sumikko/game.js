@@ -697,14 +697,14 @@ function endGame(){
   // 乗せた数だけ、ぬいぐるみを山のように積む（ばらばらに重なる）
   const box=document.getElementById('resultChars');
   box.innerHTML='';
-  const keys=score>0 ? caughtKeys.slice(0,40) : [CHAR_KEYS[0]];
+  const keys=score>0 ? caughtKeys.slice(0,60) : [CHAR_KEYS[0]];
   const n=keys.length;
-  const baseN=Math.max(1,Math.ceil(Math.sqrt(n*1.6)));       // 一番下の段の数
-  const size=Math.min(84, Math.floor(250/(baseN*0.68+0.32)));
-  const stepX=size*0.68, stepY=size*0.55;
+  const baseN=Math.max(1,Math.ceil(Math.sqrt(n*2.6)));       // 一番下の段の数（広めに取る）
+  const size=Math.min(88, Math.floor(262/(baseN*0.56+0.44)));
+  const stepX=size*0.56, stepY=size*0.42;                       // 大きく重ねる
   const rows=[]; let left=n, cnt=baseN;
-  while(left>0){ const c=Math.min(cnt,left); rows.push(c); left-=c; cnt=Math.max(1,cnt-1); }
-  const boxW=Math.ceil(baseN*stepX+size*0.32+size*0.2), boxH=Math.ceil((rows.length-1)*stepY+size*1.1);
+  while(left>0){ const c=Math.min(cnt,left); rows.push(c); left-=c; cnt=Math.max(1,cnt-(cnt>3?2:1)); }
+  const boxW=Math.ceil(baseN*stepX+size*0.44+size*0.3), boxH=Math.ceil((rows.length-1)*stepY+size*1.15);
   box.style.width=boxW+'px'; box.style.height=boxH+'px';
   let idx=0;
   rows.forEach((c,r)=>{                       // r=0 が一番下
@@ -714,11 +714,11 @@ function endGame(){
       const im=document.createElement('img');
       im.src=CHAR_IMAGES[keys[idx++]]; im.alt='';
       im.style.width=im.style.height=size+'px';
-      const jx=(Math.random()-0.5)*size*0.3, jy=(Math.random()-0.5)*size*0.22, rot=(Math.random()-0.5)*26;
+      const jx=(Math.random()-0.5)*size*0.5, jy=(Math.random()-0.5)*size*0.35, rot=(Math.random()-0.5)*60;
       im.style.left=(x0+i*stepX+jx)+'px';
       im.style.top=(boxH-size-r*stepY+jy)+'px';
       im.style.transform='rotate('+rot+'deg)';
-      im.style.zIndex=String(r*10+Math.floor(Math.random()*10));
+      im.style.zIndex=String(Math.floor(r*4+Math.random()*9));   // 段をまたいで入りまじる
       if(score===0) im.style.opacity='0.4';
       box.appendChild(im);
     }
