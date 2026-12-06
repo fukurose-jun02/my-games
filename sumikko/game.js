@@ -8,9 +8,10 @@ const CHAR_IMAGES = {
 
 const CHAR_KEYS = Object.keys(CHAR_IMAGES);
 
-// ===== 音（ブラウザの音源で作る。音のファイルは使わない） =====
+// ===== 音（効果音はブラウザの音源で作る。BGMは audio/bgm.mp3 があれば使い、なければ合成音） =====
 const Sound = (() => {
   let ac = null, master = null, timer = null, nextT = 0, step = 0, on = true;
+  let file = null, filePlaying = false;   // audio/bgm.mp3 があればそれを流す（なければ合成音）
   try { on = localStorage.getItem('sumikko_sound') !== 'off'; } catch(e) {}
   const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
   // 4小節（C → Am → F → G）のメロディ。0は休み
@@ -56,10 +57,20 @@ const Sound = (() => {
     src.buffer = buf; g.gain.value = vol; src.connect(g); g.connect(master); src.start(t);
   }
   return {
-    startBgm(){ if(!ensure()) return; this.stopBgm(); step = 0; nextT = ac.currentTime + 0.1; tick(); timer = setInterval(tick, 60); },
-    stopBgm(){ if(timer){ clearInterval(timer); timer = null; } },
-    pause(){ if(ac && ac.state === 'running') ac.suspend(); },
-    resume(){ if(ac && timer && ac.state === 'suspended') ac.resume(); },
+    startBgm(){
+      if(!ensure()) return; this.stopBgm();
+      const synth = () => { step = 0; nextT = ac.currentTime + 0.1; tick(); timer = setInterval(tick, 60); };
+      if(!file){ file = new Audio('audio/bgm.mp3'); file.loop = true; }
+      file.volume = on ? 0.5 : 0; file.currentTime = 0; filePlaying = true;
+      const pr = file.play();
+      if(pr && pr.catch) pr.catch(() => { if(filePlaying){ filePlaying = false; synth(); } });   // ファイルがなければ合成音
+    },
+    stopBgm(){
+      filePlaying = false; if(file) file.pause();
+      if(timer){ clearInterval(timer); timer = null; }
+    },
+    pause(){ if(file && filePlaying) file.pause(); if(ac && ac.state === 'running') ac.suspend(); },
+    resume(){ if(file && filePlaying) file.play().catch(()=>{}); if(ac && timer && ac.state === 'suspended') ac.resume(); },
     // キャッチ：ぴょん
     catchSe(){ if(!ac) return; const t = ac.currentTime; tone(880, t, 0.12, 'square', 0.07); tone(1320, t + 0.07, 0.16, 'square', 0.07); },
     // 爆発：どかん
@@ -78,6 +89,7 @@ const Sound = (() => {
       on = !on;
       try { localStorage.setItem('sumikko_sound', on ? 'on' : 'off'); } catch(e) {}
       if(master) master.gain.value = on ? 0.5 : 0;
+      if(file) file.volume = on ? 0.5 : 0;
       return on;
     },
   };
