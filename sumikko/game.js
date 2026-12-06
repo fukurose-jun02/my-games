@@ -171,6 +171,7 @@ function getFallSpeed(){
 let score=0,highScore=0,gameRunning=false,timeLeft=30,elapsed=0;
 let fallings=[],stacked=[],particles=[],flyers=[];
 let shake=0,blast=null;
+let caughtKeys=[];   // 乗せたキャラ（結果画面に並べる。爆発でリセット）
 let animId,timerInterval;
 
 class Falling {
@@ -424,7 +425,7 @@ function explode(x,y){
     flyers.push({x:s.x,y:s.y,vx:dx/d*sp+(Math.random()-0.5)*4,vy:dy/d*sp-9-Math.random()*4,
                  ang:s.angle,av:(Math.random()-0.5)*0.6,key:s.imgKey});
   }
-  stacked=[];
+  stacked=[]; caughtKeys=[];
   score=0; document.getElementById('scoreDisplay').textContent='0';
   for(let i=0;i<4;i++) spawnParticles(x,y,['#ff7a3d','#ffd54a','#ff5a5a','#fff3b0'][i],10);
   blast={x,y,life:22,maxLife:22};
@@ -592,7 +593,7 @@ function gameLoop(){
       }
       const ns=new Stacked(lx,plateTop-CHAR_R,f.imgKey,plate.vx*0.04,f.vy*-BOUNCE);
       stacked.push(ns);
-      score++; document.getElementById('scoreDisplay').textContent=score; Sound.catchSe();
+      score++; caughtKeys.push(f.imgKey); document.getElementById('scoreDisplay').textContent=score; Sound.catchSe();
       spawnParticles(f.x,plateTop,'#f4a7c3',8);
       showFloat(f.x,plateTop-30,'+1');
       f.active=false; return false;
@@ -618,7 +619,7 @@ function gameLoop(){
         }
         const ns=new Stacked(lx,landY,f.imgKey,plate.vx*0.03+(Math.random()-0.5)*0.15,f.vy*-BOUNCE);
         stacked.push(ns);
-        score++; document.getElementById('scoreDisplay').textContent=score; Sound.catchSe();
+        score++; caughtKeys.push(f.imgKey); document.getElementById('scoreDisplay').textContent=score; Sound.catchSe();
         spawnParticles(f.x,s.y-CHAR_R,'#f7c87e',8);
         showFloat(f.x,s.y-CHAR_R-30,'+1');
         f.active=false; return false;
@@ -673,7 +674,7 @@ function startTimer(){
 function startGame(){
   score=0; elapsed=0; spawnTimer=0;
   plate.x=W/2; plate.y=getPlateY(); plate.vx=0; plate.prevVx=0;
-  fallings=[]; stacked=[]; particles=[]; flyers=[]; blast=null; shake=0;
+  fallings=[]; stacked=[]; caughtKeys=[]; particles=[]; flyers=[]; blast=null; shake=0;
   itemCount=0; sinceBomb=0;
   crane.x=getBoxX(); crane.armY=0; crane.armOpenAng=1; crane.heldImgKey=null; crane.released=false;
   enterCrane(CRANE_STATES.TO_BOX,1);
@@ -693,9 +694,19 @@ function endGame(){
   document.getElementById('highScoreDisplay').textContent=highScore;
   document.getElementById('finalScore').textContent=score;
   document.getElementById('highScoreResult').textContent=`ベスト: ${highScore}匹`;
-  // 点数が高いほど、あとの番号のキャラが出てくる
-  const ci=Math.min(CHAR_KEYS.length-1,Math.floor(score/3));
-  document.getElementById('resultChar').src=CHAR_IMAGES[CHAR_KEYS[ci]];
+  // 乗せた数だけ、ぬいぐるみを並べる（多いほど小さく）
+  const box=document.getElementById('resultChars');
+  box.innerHTML='';
+  const keys=score>0 ? caughtKeys.slice(0,40) : [CHAR_KEYS[0]];
+  const n=keys.length;
+  const size=n<=3?72 : n<=6?60 : n<=12?46 : n<=20?36 : 28;
+  keys.forEach((k,i)=>{
+    const im=document.createElement('img');
+    im.src=CHAR_IMAGES[k]; im.alt=''; im.style.width=im.style.height=size+'px';
+    if(score===0) im.style.opacity='0.4';
+    im.style.animationDelay=(i*0.08)+'s';
+    box.appendChild(im);
+  });
   document.getElementById('startPanel').style.display='none';
   document.getElementById('resultPanel').style.display='';
   document.getElementById('overlay').style.display='flex';
