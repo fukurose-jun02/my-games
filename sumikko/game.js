@@ -107,7 +107,7 @@ const ART = {};
 ['bg-factory','plate','basket','crane-trolley','claw-arm','bomb','explosion','rail'].forEach(n => {
   const im = new Image();
   im.onload = () => { if(!gameRunning) redrawIdle(); };
-  im.src = 'img/' + n + '.webp?v=1.2.0c';
+  im.src = 'img/' + n + '.webp?v=1.2.0d';
   ART[n] = im;
 });
 function art(n){ const im = ART[n]; return (im && im.complete && im.naturalWidth) ? im : null; }
@@ -636,14 +636,57 @@ function gameLoop(){
     q.x+=q.vx; q.y+=q.vy; q.vy+=0.45; q.ang+=q.av;
     return q.y<H+140 && q.x>-140 && q.x<W+140;
   });
+  if(blast){ blast.life--; if(blast.life<=0) blast=null; }
+  shake*=0.86; if(shake<0.4) shake=0;
+
+  particles=particles.filter(p=>{
+    p.x+=p.vx; p.y+=p.vy; p.vy+=0.18; p.vx*=0.93; p.life--;
+    return p.life>0;
+  });
+
+  ctx.clearRect(0,0,W,H);
+  ctx.save();
+  if(shake) ctx.translate((Math.random()-0.5)*shake,(Math.random()-0.5)*shake);
+  drawBackground();
+  drawToyBox();
+  drawCrane();
+
+  for(const p of particles){
+    ctx.save(); ctx.globalAlpha=p.life/p.maxLife;
+    ctx.fillStyle=p.color; ctx.shadowColor=p.color; ctx.shadowBlur=6;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill(); ctx.restore();
+  }
+
+  // 落下キャラ（着地予測の薄い影）
+  for(const f of fallings){
+    if(!f.active) continue;
+    const shadowY=Math.min(plate.top-4,H-20);
+    const dist=shadowY-f.y;
+    ctx.save(); ctx.globalAlpha=0.07*Math.max(0,1-dist/(H*0.8));
+    ctx.fillStyle='#b06080';
+    ctx.beginPath(); ctx.ellipse(f.x,shadowY,CHAR_R*0.6,4,0,0,Math.PI*2); ctx.fill(); ctx.restore();
+    drawItem(f.x,f.y,f.imgKey,f.angle,1,1);
+  }
+
+  drawPlate();
+
+  for(const s of stacked){
+    if(s.fallen) continue;
+    drawCharImg(s.x,s.y,s.imgKey,s.angle,1,s.landAnim);
+  }
+
+  // はじけ飛ぶキャラ
+  for(const q of flyers) drawCharImg(q.x,q.y,q.key,q.ang,1,1);
+
+  // 爆発（絵が広がりながら消える）
   if(blast){
-    const k = 1 - blast.life/blast.maxLife;
-    const im = art('explosion');
+    const k=1-blast.life/blast.maxLife;
+    const im=art('explosion');
     if(im){
-      const bw = 90 + k*300, bh = bw*im.height/im.width;
-      ctx.save(); ctx.globalAlpha = 1 - k*k;
-      ctx.translate(blast.x, blast.y); ctx.rotate(k*0.35);
-      ctx.drawImage(im, -bw/2, -bh/2, bw, bh);
+      const bw=90+k*300, bh=bw*im.height/im.width;
+      ctx.save(); ctx.globalAlpha=1-k*k;
+      ctx.translate(blast.x,blast.y); ctx.rotate(k*0.35);
+      ctx.drawImage(im,-bw/2,-bh/2,bw,bh);
       ctx.restore();
     }
   }
