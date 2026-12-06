@@ -107,7 +107,7 @@ const ART = {};
 ['bg-factory','plate','basket','crane-trolley','claw-arm','bomb','explosion','rail'].forEach(n => {
   const im = new Image();
   im.onload = () => { if(!gameRunning) redrawIdle(); };
-  im.src = 'img/' + n + '.webp?v=1.2.0d';
+  im.src = 'img/' + n + '.webp?v=1.2.2';
   ART[n] = im;
 });
 function art(n){ const im = ART[n]; return (im && im.complete && im.naturalWidth) ? im : null; }
@@ -742,12 +742,14 @@ function endGame(){
   box.innerHTML='';
   const keys=score>0 ? caughtKeys.slice(0,60) : [CHAR_KEYS[0]];
   const n=keys.length;
-  const baseN=Math.max(1,Math.ceil(Math.sqrt(n*2.6)));       // 一番下の段の数（広めに取る）
-  const size=Math.min(88, Math.floor(262/(baseN*0.56+0.44)));
-  const stepX=size*0.56, stepY=size*0.42;                       // 大きく重ねる
+  // 一番下の段の数：下から b, b-1, ... と並べて n 個ぶん（ぎゅっとかたまった三角の山）
+  let baseN=1; while(baseN*(baseN+1)/2 < n) baseN++;
   const rows=[]; let left=n, cnt=baseN;
-  while(left>0){ const c=Math.min(cnt,left); rows.push(c); left-=c; cnt=Math.max(1,cnt-(cnt>3?2:1)); }
-  const boxW=Math.ceil(baseN*stepX+size*0.44+size*0.3), boxH=Math.ceil((rows.length-1)*stepY+size*1.15);
+  while(left>0){ const c=Math.min(cnt,left); rows.push(c); left-=c; cnt=Math.max(1,cnt-1); }
+  const stepXk=0.82, stepYk=0.72;
+  const size=Math.max(22, Math.min(104, Math.floor(270/(stepXk*(baseN-1)+1)), Math.floor(290/(stepYk*(rows.length-1)+1))));
+  const stepX=size*stepXk, stepY=size*stepYk;
+  const boxW=Math.ceil((baseN-1)*stepX+size*1.15), boxH=Math.ceil((rows.length-1)*stepY+size*1.1);
   box.style.width=boxW+'px'; box.style.height=boxH+'px';
   let idx=0;
   rows.forEach((c,r)=>{                       // r=0 が一番下
@@ -757,11 +759,11 @@ function endGame(){
       const im=document.createElement('img');
       im.src=CHAR_IMAGES[keys[idx++]]; im.alt='';
       im.style.width=im.style.height=size+'px';
-      const jx=(Math.random()-0.5)*size*0.5, jy=(Math.random()-0.5)*size*0.35, rot=(Math.random()-0.5)*60;
+      const jx=(Math.random()-0.5)*size*0.12, jy=(Math.random()-0.5)*size*0.1, rot=(Math.random()-0.5)*26;
       im.style.left=(x0+i*stepX+jx)+'px';
       im.style.top=(boxH-size-r*stepY+jy)+'px';
       im.style.transform='rotate('+rot+'deg)';
-      im.style.zIndex=String(Math.floor(r*4+Math.random()*9));   // 段をまたいで入りまじる
+      im.style.zIndex=String(r*10+Math.floor(Math.random()*10));   // 上の段ほど手前
       if(score===0) im.style.opacity='0.4';
       box.appendChild(im);
     }
