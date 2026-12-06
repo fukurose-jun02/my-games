@@ -694,18 +694,34 @@ function endGame(){
   document.getElementById('highScoreDisplay').textContent=highScore;
   document.getElementById('finalScore').textContent=score;
   document.getElementById('highScoreResult').textContent=`ベスト: ${highScore}匹`;
-  // 乗せた数だけ、ぬいぐるみを並べる（多いほど小さく）
+  // 乗せた数だけ、ぬいぐるみを山のように積む（ばらばらに重なる）
   const box=document.getElementById('resultChars');
   box.innerHTML='';
   const keys=score>0 ? caughtKeys.slice(0,40) : [CHAR_KEYS[0]];
   const n=keys.length;
-  const size=n<=3?72 : n<=6?60 : n<=12?46 : n<=20?36 : 28;
-  keys.forEach((k,i)=>{
-    const im=document.createElement('img');
-    im.src=CHAR_IMAGES[k]; im.alt=''; im.style.width=im.style.height=size+'px';
-    if(score===0) im.style.opacity='0.4';
-    im.style.animationDelay=(i*0.08)+'s';
-    box.appendChild(im);
+  const baseN=Math.max(1,Math.ceil(Math.sqrt(n*1.6)));       // 一番下の段の数
+  const size=Math.min(84, Math.floor(250/(baseN*0.68+0.32)));
+  const stepX=size*0.68, stepY=size*0.55;
+  const rows=[]; let left=n, cnt=baseN;
+  while(left>0){ const c=Math.min(cnt,left); rows.push(c); left-=c; cnt=Math.max(1,cnt-1); }
+  const boxW=Math.ceil(baseN*stepX+size*0.32+size*0.2), boxH=Math.ceil((rows.length-1)*stepY+size*1.1);
+  box.style.width=boxW+'px'; box.style.height=boxH+'px';
+  let idx=0;
+  rows.forEach((c,r)=>{                       // r=0 が一番下
+    const rowW=(c-1)*stepX+size;
+    const x0=(boxW-rowW)/2;
+    for(let i=0;i<c;i++){
+      const im=document.createElement('img');
+      im.src=CHAR_IMAGES[keys[idx++]]; im.alt='';
+      im.style.width=im.style.height=size+'px';
+      const jx=(Math.random()-0.5)*size*0.3, jy=(Math.random()-0.5)*size*0.22, rot=(Math.random()-0.5)*26;
+      im.style.left=(x0+i*stepX+jx)+'px';
+      im.style.top=(boxH-size-r*stepY+jy)+'px';
+      im.style.transform='rotate('+rot+'deg)';
+      im.style.zIndex=String(r*10+Math.floor(Math.random()*10));
+      if(score===0) im.style.opacity='0.4';
+      box.appendChild(im);
+    }
   });
   document.getElementById('startPanel').style.display='none';
   document.getElementById('resultPanel').style.display='';
