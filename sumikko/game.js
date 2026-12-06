@@ -96,8 +96,21 @@ const Sound = (() => {
 })();
 
 const loadedImgs = {};
+// 600pxの元画像を、いきなり60px前後に縮めるとギザギザになるので、先に256pxへ2段階で縮めておく
+const charSmall = {};
+function makeSmall(img){
+  let src = img, size = img.width;
+  while(size > 256){
+    size = Math.max(256, Math.round(size * 0.5));
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+    x.drawImage(src, 0, 0, size, size); src = c;
+  }
+  return src;
+}
 CHAR_KEYS.forEach(key => {
   const img = new Image();
+  img.onload = () => { charSmall[key] = makeSmall(img); };
   img.src = CHAR_IMAGES[key];
   loadedImgs[key] = img;
 });
@@ -107,7 +120,7 @@ const ART = {};
 ['bg-factory','plate','basket','crane-trolley','claw-arm','bomb','explosion','rail'].forEach(n => {
   const im = new Image();
   im.onload = () => { if(!gameRunning) redrawIdle(); };
-  im.src = 'img/' + n + '.webp?v=1.2.0d';
+  im.src = 'img/' + n + '.webp?v=1.2.4';
   ART[n] = im;
 });
 function art(n){ const im = ART[n]; return (im && im.complete && im.naturalWidth) ? im : null; }
@@ -120,8 +133,17 @@ let W, H;
 function resize(){
   const vw = (window.visualViewport && window.visualViewport.width)  || window.innerWidth;
   const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
-  W = canvas.width  = Math.round(vw);
-  H = canvas.height = Math.round(vh);
+  // 画面の細かさ（Retinaなど）に合わせて、キャンバスを細かくする。座標は今までどおり、見た目の大きさ（CSSのピクセル）で扱う
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  W = Math.round(vw);
+  H = Math.round(vh);
+  canvas.width  = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  canvas.style.width  = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 }
 function getPlateY(){ return H - 100; }
 resize();
@@ -298,10 +320,35 @@ function updateCrane(){
 // ===== 爆弾 =====
 function drawBomb(x, y, angle, scale){
   const im = art('bomb'); if(!im) return;
-  const w = CHAR_R*2.2*(scale||1), h = w*im.height/im.width;
+  const k = (scale||1);
+  const w = CHAR_R*2.2*k, h = w*im.height/im.width;
+  const t = elapsed;
+  // いまにも爆発しそう：ぷるぷるふるえて、ふくらんだりちぢんだりする
+  const shiver = Math.sin(t*1.7)*0.05 + Math.sin(t*0.9)*0.02;
+  const pulse = 1 + 0.045*Math.sin(t*0.45);
   ctx.save();
-  ctx.translate(x, y); ctx.rotate(angle);
-  ctx.drawImage(im, -w/2, -h*0.64, w, h);   // 丸い本体の中心が(x,y)
+  ctx.translate(x, y); ctx.rotate(angle + shiver); ctx.scale(pulse, pulse);
+  ctx.drawImage(im, -w/2, -h*0.64, w, h);   // 丸い本体の中心が(0,0)
+  // 赤い点がチカチカ光る
+  const dotX = -w/2 + w*70/140, dotY = -h*0.64 + h*120/196;
+  const g = 0.35 + 0.35*Math.sin(t*0.5);
+  const grad = ctx.createRadialGradient(dotX, dotY, 0, dotX, dotY, w*0.3);
+  grad.addColorStop(0, 'rgba(255,90,60,'+g+')'); grad.addColorStop(1, 'rgba(255,90,60,0)');
+  ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(dotX, dotY, w*0.3, 0, Math.PI*2); ctx.fill();
+  // 導火線の先の火花（ちらちら）
+  const fx = -w/2 + w*122/140, fy = -h*0.64 + h*5/196;
+  const f = 0.75 + 0.25*Math.sin(t*0.7), u = w/57;
+  ctx.fillStyle = '#ff7a3d'; ctx.beginPath(); ctx.arc(fx, fy, 7*f*u, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#ffd54a'; ctx.beginPath(); ctx.arc(fx, fy, 3.8*f*u, 0, Math.PI*2); ctx.fill();
+  // とび散る小さな火花
+  for(let i = 0; i < 4; i++){
+    const ph = ((t*0.09 + i*0.25) % 1), ang = -Math.PI/2 + (i - 1.5)*0.9 + Math.sin(t*0.3 + i)*0.3;
+    const r = ph*14*u;
+    ctx.globalAlpha = 1 - ph;
+    ctx.fillStyle = i % 2 ? '#ffd54a' : '#ff9a4a';
+    ctx.beginPath(); ctx.arc(fx + Math.cos(ang)*r, fy + Math.sin(ang)*r, 2.2*u*(1-ph*0.5), 0, Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   ctx.restore();
 }
 
@@ -467,8 +514,8 @@ function drawPlate(){
 
 // ===== キャラ描画 =====
 function drawCharImg(x,y,imgKey,angle,opacity,scale){
-  const img=loadedImgs[imgKey];
-  if(!img||!img.complete) return;
+  const img=charSmall[imgKey]||loadedImgs[imgKey];
+  if(!img||(img.complete===false)) return;
   const s=CHAR_R*2.4*(scale||1);
   ctx.save();
   ctx.globalAlpha=opacity;
@@ -737,35 +784,17 @@ function endGame(){
   document.getElementById('highScoreDisplay').textContent=highScore;
   document.getElementById('finalScore').textContent=score;
   document.getElementById('highScoreResult').textContent=`ベスト: ${highScore}匹`;
-  // 乗せた数だけ、ぬいぐるみを山のように積む（ばらばらに重なる）
+  // 乗せた数に一番近い「ぬいぐるみの山」の絵を出す（同じくらい近いときは少ないほう）
   const box=document.getElementById('resultChars');
   box.innerHTML='';
-  const keys=score>0 ? caughtKeys.slice(0,60) : [CHAR_KEYS[0]];
-  const n=keys.length;
-  const baseN=Math.max(1,Math.ceil(Math.sqrt(n*2.6)));       // 一番下の段の数（広めに取る）
-  const size=Math.min(88, Math.floor(262/(baseN*0.56+0.44)));
-  const stepX=size*0.56, stepY=size*0.42;                       // 大きく重ねる
-  const rows=[]; let left=n, cnt=baseN;
-  while(left>0){ const c=Math.min(cnt,left); rows.push(c); left-=c; cnt=Math.max(1,cnt-(cnt>3?2:1)); }
-  const boxW=Math.ceil(baseN*stepX+size*0.44+size*0.3), boxH=Math.ceil((rows.length-1)*stepY+size*1.15);
-  box.style.width=boxW+'px'; box.style.height=boxH+'px';
-  let idx=0;
-  rows.forEach((c,r)=>{                       // r=0 が一番下
-    const rowW=(c-1)*stepX+size;
-    const x0=(boxW-rowW)/2;
-    for(let i=0;i<c;i++){
-      const im=document.createElement('img');
-      im.src=CHAR_IMAGES[keys[idx++]]; im.alt='';
-      im.style.width=im.style.height=size+'px';
-      const jx=(Math.random()-0.5)*size*0.5, jy=(Math.random()-0.5)*size*0.35, rot=(Math.random()-0.5)*60;
-      im.style.left=(x0+i*stepX+jx)+'px';
-      im.style.top=(boxH-size-r*stepY+jy)+'px';
-      im.style.transform='rotate('+rot+'deg)';
-      im.style.zIndex=String(Math.floor(r*4+Math.random()*9));   // 段をまたいで入りまじる
-      if(score===0) im.style.opacity='0.4';
-      box.appendChild(im);
-    }
-  });
+  const TIERS=[[1,150],[3,200],[6,240],[10,250],[15,260],[20,270]];
+  let best=TIERS[0];
+  for(const t of TIERS){ if(Math.abs(t[0]-score) < Math.abs(best[0]-score)) best=t; }
+  const im=document.createElement('img');
+  im.src='img/pile-'+best[0]+'.webp?v=1.2.4'; im.alt='';
+  im.style.width=best[1]+'px';
+  if(score===0) im.style.opacity='0.4';
+  box.appendChild(im);
   document.getElementById('startPanel').style.display='none';
   document.getElementById('resultPanel').style.display='';
   document.getElementById('overlay').style.display='flex';
