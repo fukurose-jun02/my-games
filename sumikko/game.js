@@ -107,7 +107,7 @@ const ART = {};
 ['bg-factory','plate','basket','crane-trolley','claw-arm','bomb','explosion','rail'].forEach(n => {
   const im = new Image();
   im.onload = () => { if(!gameRunning) redrawIdle(); };
-  im.src = 'img/' + n + '.webp?v=1.2.0';
+  im.src = 'img/' + n + '.webp?v=1.2.0b';
   ART[n] = im;
 });
 function art(n){ const im = ART[n]; return (im && im.complete && im.naturalWidth) ? im : null; }
