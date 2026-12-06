@@ -107,7 +107,7 @@ const ART = {};
 ['bg-factory','plate','basket','crane-trolley','claw-arm','bomb','explosion','rail'].forEach(n => {
   const im = new Image();
   im.onload = () => { if(!gameRunning) redrawIdle(); };
-  im.src = 'img/' + n + '.webp?v=1.2.0b';
+  im.src = 'img/' + n + '.webp?v=1.2.0c';
   ART[n] = im;
 });
 function art(n){ const im = ART[n]; return (im && im.complete && im.naturalWidth) ? im : null; }
@@ -202,13 +202,13 @@ function ease(t){ return t<0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2; }
 function tween(from,to,t){ return from+(to-from)*ease(Math.min(1,t)); }
 
 // おもちゃ箱の位置（右上）。ふたのない箱で、中のキャラが上から見える
-const BOX = { w: 76, h: 54 };
+const BOX = { w: 76, h: 66 };
 const RAIL_Y = 62;
 const ARM_BASE_Y = RAIL_Y + 52;
 function getBoxX(){ return W - BOX.w/2 - 14; }
 function getBoxY(){ return 226; }
 // 箱の中のキャラの中心（つめがここまで下りる）
-function getBoxItemY(){ return getBoxY() - BOX.h/2 + 2; }
+function getBoxItemY(){ return getBoxY() - BOX.h/2 + 22; }
 function getArmMax(){ return getBoxItemY() - CHAR_R*0.7 - ARM_BASE_Y; }
 
 const crane = {
@@ -319,7 +319,7 @@ function drawToyBox(){
   const bx = getBoxX(), by = getBoxY();
   const ty = by - BOX.h/2;   // かごの上のふち
   const im = art('basket');
-  const dw = BOX.w + 16, dh = im ? dw*im.height/im.width : BOX.h;
+  const dw = BOX.w + 8, dh = im ? dw*im.height/im.width : BOX.h;
 
   // 影
   ctx.save(); ctx.globalAlpha = 0.16; ctx.fillStyle = '#5a4a30';
@@ -332,7 +332,7 @@ function drawToyBox(){
   if(inBox){
     const pop = Math.min(1, crane.state === CRANE_STATES.DESCEND ? crane.stateTimer/10 : 1);
     ctx.save();
-    ctx.beginPath(); ctx.rect(0, 0, W, ty + dh*0.2); ctx.clip();
+    ctx.beginPath(); ctx.rect(0, 0, W, ty + dh*0.42); ctx.clip();
     drawItem(bx, getBoxItemY(), crane.heldImgKey, 0, 1, 0.4 + 0.6*ease(pop));
     ctx.restore();
   }
