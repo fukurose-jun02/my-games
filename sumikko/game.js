@@ -96,8 +96,21 @@ const Sound = (() => {
 })();
 
 const loadedImgs = {};
+// 600pxの元画像を、いきなり60px前後に縮めるとギザギザになるので、先に256pxへ2段階で縮めておく
+const charSmall = {};
+function makeSmall(img){
+  let src = img, size = img.width;
+  while(size > 256){
+    size = Math.max(256, Math.round(size * 0.5));
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+    x.drawImage(src, 0, 0, size, size); src = c;
+  }
+  return src;
+}
 CHAR_KEYS.forEach(key => {
   const img = new Image();
+  img.onload = () => { charSmall[key] = makeSmall(img); };
   img.src = CHAR_IMAGES[key];
   loadedImgs[key] = img;
 });
@@ -107,7 +120,7 @@ const ART = {};
 ['bg-factory','plate','basket','crane-trolley','claw-arm','bomb','explosion','rail'].forEach(n => {
   const im = new Image();
   im.onload = () => { if(!gameRunning) redrawIdle(); };
-  im.src = 'img/' + n + '.webp?v=1.2.2';
+  im.src = 'img/' + n + '.webp?v=1.2.3';
   ART[n] = im;
 });
 function art(n){ const im = ART[n]; return (im && im.complete && im.naturalWidth) ? im : null; }
@@ -120,8 +133,17 @@ let W, H;
 function resize(){
   const vw = (window.visualViewport && window.visualViewport.width)  || window.innerWidth;
   const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
-  W = canvas.width  = Math.round(vw);
-  H = canvas.height = Math.round(vh);
+  // 画面の細かさ（Retinaなど）に合わせて、キャンバスを細かくする。座標は今までどおり、見た目の大きさ（CSSのピクセル）で扱う
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  W = Math.round(vw);
+  H = Math.round(vh);
+  canvas.width  = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  canvas.style.width  = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 }
 function getPlateY(){ return H - 100; }
 resize();
@@ -467,8 +489,8 @@ function drawPlate(){
 
 // ===== キャラ描画 =====
 function drawCharImg(x,y,imgKey,angle,opacity,scale){
-  const img=loadedImgs[imgKey];
-  if(!img||!img.complete) return;
+  const img=charSmall[imgKey]||loadedImgs[imgKey];
+  if(!img||(img.complete===false)) return;
   const s=CHAR_R*2.4*(scale||1);
   ctx.save();
   ctx.globalAlpha=opacity;
@@ -744,7 +766,7 @@ function endGame(){
   let best=TIERS[0];
   for(const t of TIERS){ if(Math.abs(t[0]-score) < Math.abs(best[0]-score)) best=t; }
   const im=document.createElement('img');
-  im.src='img/pile-'+best[0]+'.webp?v=1.2.2'; im.alt='';
+  im.src='img/pile-'+best[0]+'.webp?v=1.2.3'; im.alt='';
   im.style.width=best[1]+'px';
   if(score===0) im.style.opacity='0.4';
   box.appendChild(im);
