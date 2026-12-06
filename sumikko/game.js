@@ -7,6 +7,82 @@ const CHAR_IMAGES = {
 };
 
 const CHAR_KEYS = Object.keys(CHAR_IMAGES);
+
+// ===== 音（ブラウザの音源で作る。音のファイルは使わない） =====
+const Sound = (() => {
+  let ac = null, master = null, timer = null, nextT = 0, step = 0, on = true;
+  try { on = localStorage.getItem('sumikko_sound') !== 'off'; } catch(e) {}
+  const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
+  // 4小節（C → Am → F → G）のメロディ。0は休み
+  const MELODY = [76,79,84,79,76,79,72,76,  81,0,76,0,81,84,81,76,  77,81,84,81,77,81,72,77,  79,83,86,83,79,83,74,79];
+  const BASS   = [48, 45, 41, 43];
+  const STEP_SEC = 0.2;
+
+  function ensure(){
+    if(!ac){
+      const C = window.AudioContext || window.webkitAudioContext;
+      if(!C) return false;
+      ac = new C();
+      master = ac.createGain();
+      master.gain.value = on ? 0.5 : 0;
+      master.connect(ac.destination);
+    }
+    if(ac.state === 'suspended') ac.resume();
+    return true;
+  }
+  function tone(freq, t, dur, type, vol){
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function scheduleStep(t){
+    const i = step % MELODY.length, bar = Math.floor(i / 8) % 4;
+    if(MELODY[i]) tone(mtof(MELODY[i]), t, STEP_SEC * 1.6, 'triangle', 0.13);
+    if(i % 4 === 0) tone(mtof(BASS[bar]), t, STEP_SEC * 3, 'sine', 0.2);
+    if(i % 8 === 4) tone(mtof(BASS[bar] + 12), t, STEP_SEC * 1.5, 'sine', 0.1);
+    step++;
+  }
+  function tick(){
+    while(nextT < ac.currentTime + 0.25){ scheduleStep(nextT); nextT += STEP_SEC; }
+  }
+  function noise(t, dur, vol){
+    const n = Math.floor(ac.sampleRate * dur), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+    for(let i = 0; i < n; i++) d[i] = (Math.random()*2-1) * (1 - i/n);
+    const src = ac.createBufferSource(), g = ac.createGain();
+    src.buffer = buf; g.gain.value = vol; src.connect(g); g.connect(master); src.start(t);
+  }
+  return {
+    startBgm(){ if(!ensure()) return; this.stopBgm(); step = 0; nextT = ac.currentTime + 0.1; tick(); timer = setInterval(tick, 60); },
+    stopBgm(){ if(timer){ clearInterval(timer); timer = null; } },
+    pause(){ if(ac && ac.state === 'running') ac.suspend(); },
+    resume(){ if(ac && timer && ac.state === 'suspended') ac.resume(); },
+    // キャッチ：ぴょん
+    catchSe(){ if(!ac) return; const t = ac.currentTime; tone(880, t, 0.12, 'square', 0.07); tone(1320, t + 0.07, 0.16, 'square', 0.07); },
+    // 爆発：どかん
+    boom(){
+      if(!ac) return; const t = ac.currentTime;
+      noise(t, 0.6, 0.6);
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.5);
+      g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.6);
+    },
+    // 終了：ぴろりろ
+    endSe(){ if(!ac) return; const t = ac.currentTime; [784, 659, 523].forEach((f, k) => tone(f, t + k*0.14, 0.3, 'triangle', 0.16)); },
+    isOn(){ return on; },
+    toggle(){
+      on = !on;
+      try { localStorage.setItem('sumikko_sound', on ? 'on' : 'off'); } catch(e) {}
+      if(master) master.gain.value = on ? 0.5 : 0;
+      return on;
+    },
+  };
+})();
+
 const loadedImgs = {};
 CHAR_KEYS.forEach(key => {
   const img = new Image();
@@ -70,16 +146,17 @@ function getFallSpeed(){
 // spawnInterval: クレーンのwaitFramesで管理
 
 let score=0,highScore=0,gameRunning=false,timeLeft=30,elapsed=0;
-let fallings=[],stacked=[],particles=[];
+let fallings=[],stacked=[],particles=[],flyers=[];
+let shake=0,blast=null;
 let animId,timerInterval;
 
 class Falling {
-  constructor(x, imgKey){
+  constructor(x, imgKey, y){
     this.x = x;
-    this.y = 80;
+    this.y = y;
     this.vx = (Math.random()-0.5)*0.3;
     this.vy = getFallSpeed();
-    this.imgKey = imgKey;
+    this.imgKey = imgKey;   // 'bomb' のときは爆弾
     this.angle = (Math.random()-0.5)*0.15;
     this.active = true;
   }
@@ -89,275 +166,260 @@ class Falling {
 const CRANE_STATES = {
   TO_BOX:   'to_box',    // おもちゃ箱へ移動
   DESCEND:  'descend',   // アームを下ろす
-  GRAB:     'grab',      // キャラを掴む
+  GRAB:     'grab',      // つめを閉じてつかむ
   ASCEND:   'ascend',    // アームを上げる
   TO_DROP:  'to_drop',   // ドロップ位置へ移動
-  OPEN:     'open',      // アームを開いてリリース
+  OPEN:     'open',      // つめを開いてリリース
   WAIT:     'wait',      // 少し待機
 };
 
-// おもちゃ箱の位置（右上・UIの下）
-const BOX = { w: 72, h: 60 };
-function getBoxX(){ return W - BOX.w/2 - 18; }
-function getBoxY(){ return 130; }  // UIバー(約50px) + レール(約50px) + 余白
+// なめらかな動き（ゆっくり出て、ゆっくり止まる）
+function ease(t){ return t<0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2; }
+function tween(from,to,t){ return from+(to-from)*ease(Math.min(1,t)); }
+
+// おもちゃ箱の位置（右上）。ふたのない箱で、中のキャラが上から見える
+const BOX = { w: 76, h: 54 };
+const RAIL_Y = 62;
+const ARM_BASE_Y = RAIL_Y + 22;
+function getBoxX(){ return W - BOX.w/2 - 14; }
+function getBoxY(){ return 196; }
+// 箱の中のキャラの中心（つめがここまで下りる）
+function getBoxItemY(){ return getBoxY() - BOX.h/2 + 2; }
+function getArmMax(){ return getBoxItemY() - CHAR_R*0.7 - ARM_BASE_Y; }
 
 const crane = {
   x: 0,
   armY: 0,
-  armMaxY: 60,
   armOpenAng: 1,   // 1=全開, 0=閉じ
   state: CRANE_STATES.TO_BOX,
   stateTimer: 0,
+  dur: 1,
+  fx: 0, fa: 0, fo: 1,   // 状態に入ったときの位置・アーム・つめ
   heldImgKey: null,
+  released: false,
   dropX: 200,
 };
 
+let itemCount = 0, sinceBomb = 0;
 function pickNextChar(){
-  crane.heldImgKey = CHAR_KEYS[Math.floor(Math.random()*CHAR_KEYS.length)];
+  itemCount++;
+  // 最初の2個は安全。そのあとは4回に1回くらい爆弾（5個連続で出ないことはない）
+  const bomb = itemCount > 2 && sinceBomb >= 2 && (sinceBomb >= 5 || Math.random() < 0.4);
+  if(bomb){ crane.heldImgKey = 'bomb'; sinceBomb = 0; }
+  else { crane.heldImgKey = CHAR_KEYS[Math.floor(Math.random()*CHAR_KEYS.length)]; sinceBomb++; }
 }
+
+function enterCrane(state, dur){
+  crane.state = state; crane.stateTimer = 0; crane.dur = dur;
+  crane.fx = crane.x; crane.fa = crane.armY; crane.fo = crane.armOpenAng;
+}
+function moveFrames(dist, perFrame){ return Math.max(26, Math.round(Math.abs(dist)/perFrame)); }
 
 function updateCrane(){
   crane.stateTimer++;
+  const t = Math.min(1, crane.stateTimer / crane.dur);
 
   switch(crane.state){
 
-    case CRANE_STATES.TO_BOX: {
-      // おもちゃ箱の真上へ移動
-      const tx = getBoxX();
-      const dx = tx - crane.x;
-      const spd = Math.min(Math.abs(dx), 5.5);
-      crane.x += Math.sign(dx) * spd;
-      crane.armOpenAng = Math.min(1, crane.armOpenAng + 0.06); // アーム開きながら移動
-      crane.armY = Math.max(0, crane.armY - 3);
-      if(Math.abs(dx) < 2){
-        crane.x = tx;
-        pickNextChar();
-        crane.state = CRANE_STATES.DESCEND;
-        crane.stateTimer = 0;
-      }
+    case CRANE_STATES.TO_BOX:
+      crane.x = tween(crane.fx, getBoxX(), t);
+      crane.armY = tween(crane.fa, 0, t);
+      crane.armOpenAng = tween(crane.fo, 1, t);
+      if(t >= 1){ pickNextChar(); enterCrane(CRANE_STATES.DESCEND, 36); }
       break;
-    }
 
     case CRANE_STATES.DESCEND:
-      // アームが箱に向かって下りる
-      crane.armY = Math.min(crane.armMaxY, crane.armY + 2.5);
-      crane.armOpenAng = Math.max(0.3, crane.armOpenAng - 0.05);
-      if(crane.armY >= crane.armMaxY){
-        crane.state = CRANE_STATES.GRAB;
-        crane.stateTimer = 0;
-      }
+      crane.armY = tween(crane.fa, getArmMax(), t);
+      crane.armOpenAng = 1;
+      if(t >= 1) enterCrane(CRANE_STATES.GRAB, 26);
       break;
 
     case CRANE_STATES.GRAB:
-      // つめを閉じてキャラを掴む
-      crane.armOpenAng = Math.max(0, crane.armOpenAng - 0.08);
-      if(crane.stateTimer > 22){
-        crane.state = CRANE_STATES.ASCEND;
-        crane.stateTimer = 0;
-      }
+      // 少し間をおいてから、ゆっくりつめを閉じる
+      crane.armOpenAng = tween(crane.fo, 0, Math.max(0, (crane.stateTimer-4)/(crane.dur-4)));
+      if(t >= 1) enterCrane(CRANE_STATES.ASCEND, 42);
       break;
 
     case CRANE_STATES.ASCEND:
-      // アームを上げる
-      crane.armY = Math.max(0, crane.armY - 3.2);
-      if(crane.armY <= 0){
+      crane.armY = tween(crane.fa, 0, t);
+      if(t >= 1){
         // ドロップ先を決める（お皿の上空あたりランダム）
-        crane.dropX = 80 + Math.random()*(W-160);
-        crane.state = CRANE_STATES.TO_DROP;
-        crane.stateTimer = 0;
+        crane.dropX = 60 + Math.random()*(W-170);
+        enterCrane(CRANE_STATES.TO_DROP, moveFrames(crane.dropX-crane.x, 5.5));
       }
       break;
 
-    case CRANE_STATES.TO_DROP: {
-      // ドロップ位置へ移動
-      const dx = crane.dropX - crane.x;
-      const spd = Math.min(Math.abs(dx), 5.0);
-      crane.x += Math.sign(dx) * spd;
-      if(Math.abs(dx) < 2){
-        crane.x = crane.dropX;
-        crane.state = CRANE_STATES.OPEN;
-        crane.stateTimer = 0;
-      }
+    case CRANE_STATES.TO_DROP:
+      crane.x = tween(crane.fx, crane.dropX, t);
+      if(t >= 1){ crane.released = false; enterCrane(CRANE_STATES.OPEN, 18); }
       break;
-    }
 
     case CRANE_STATES.OPEN:
-      // つめが開いてキャラをリリース
-      crane.armOpenAng = Math.min(1, crane.armOpenAng + 0.07);
-      if(crane.armOpenAng >= 0.95){
-        fallings.push(new Falling(crane.x, crane.heldImgKey));
+      crane.armOpenAng = tween(crane.fo, 1, t);
+      // つめが半分開いたところで、つかんでいたものがすっと落ちる
+      if(!crane.released && crane.armOpenAng > 0.55){
+        crane.released = true;
+        fallings.push(new Falling(crane.x, crane.heldImgKey, ARM_BASE_Y + crane.armY + CHAR_R*0.7));
         crane.heldImgKey = null;
-        crane.state = CRANE_STATES.WAIT;
-        crane.stateTimer = 0;
       }
+      if(t >= 1) enterCrane(CRANE_STATES.WAIT, 20);
       break;
 
     case CRANE_STATES.WAIT:
-      if(crane.stateTimer > 18){
-        crane.state = CRANE_STATES.TO_BOX;
-        crane.stateTimer = 0;
-      }
+      if(t >= 1) enterCrane(CRANE_STATES.TO_BOX, moveFrames(getBoxX()-crane.x, 5.5));
       break;
   }
 }
 
+// ===== 爆弾 =====
+function drawBomb(x, y, angle, scale){
+  const r = CHAR_R * 1.05 * (scale||1);
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(angle);
+  // 本体
+  ctx.fillStyle = '#3b3442';
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI*2); ctx.fill();
+  // つや
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  ctx.beginPath(); ctx.ellipse(-r*0.38, -r*0.38, r*0.22, r*0.14, -0.7, 0, Math.PI*2); ctx.fill();
+  // 口金
+  ctx.fillStyle = '#6a6074';
+  ctx.beginPath(); ctx.roundRect(-r*0.28, -r*1.18, r*0.56, r*0.34, 3); ctx.fill();
+  // 導火線
+  ctx.strokeStyle = '#a9854f'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, -r*1.14);
+  ctx.quadraticCurveTo(r*0.1, -r*1.5, r*0.55, -r*1.5);
+  ctx.stroke();
+  // 火花（ちらちら）
+  const f = 0.75 + 0.25*Math.sin(elapsed*0.7);
+  ctx.fillStyle = '#ff7a3d';
+  ctx.beginPath(); ctx.arc(r*0.6, -r*1.5, 7*f, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#ffd54a';
+  ctx.beginPath(); ctx.arc(r*0.6, -r*1.5, 3.8*f, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+// キャラでも爆弾でも同じ呼び方で描く
+function drawItem(x, y, key, angle, opacity, scale){
+  if(key === 'bomb'){
+    ctx.save(); ctx.globalAlpha = opacity; drawBomb(x, y, angle, scale); ctx.restore();
+  } else {
+    drawCharImg(x, y, key, angle, opacity, scale);
+  }
+}
+
+// ===== かご（あみ目。中のキャラが上から見える） =====
 function drawToyBox(){
   const bx = getBoxX(), by = getBoxY();
   const bw = BOX.w, bh = BOX.h;
+  const ty = by - bh/2;   // 箱の上のふち
 
   ctx.save();
 
-  // 箱の影
-  ctx.globalAlpha = 0.15;
+  // 影
+  ctx.globalAlpha = 0.14;
   ctx.fillStyle = '#804060';
+  ctx.beginPath(); ctx.ellipse(bx, by + bh/2 + 4, bw*0.52, 6, 0, 0, Math.PI*2); ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // 箱の奥側（口の内側）
+  ctx.fillStyle = '#8a5a30';
+  ctx.beginPath(); ctx.ellipse(bx, ty + 4, bw/2, 9, 0, 0, Math.PI*2); ctx.fill();
+
+  // 箱の中のキャラ（つかまれる前だけ。上半分が見える）
+  const inBox = crane.heldImgKey && (crane.state === CRANE_STATES.DESCEND || crane.state === CRANE_STATES.GRAB);
+  if(inBox){
+    const pop = Math.min(1, crane.state === CRANE_STATES.DESCEND ? crane.stateTimer/10 : 1);
+    drawItem(bx, getBoxItemY(), crane.heldImgKey, 0, 1, 0.4 + 0.6*ease(pop));
+  }
+
+  // かごの手前側（下にいくほど少しすぼまる）
+  const topY = ty + 4, botY = by + bh/2, inset = 7;
+  ctx.save();
   ctx.beginPath();
-  ctx.ellipse(bx, by + bh/2 + 6, bw*0.45, 6, 0, 0, Math.PI*2);
+  ctx.moveTo(bx - bw/2, topY);
+  ctx.lineTo(bx + bw/2, topY);
+  ctx.lineTo(bx + bw/2 - inset, botY - 8);
+  ctx.quadraticCurveTo(bx + bw/2 - inset, botY, bx + bw/2 - inset - 8, botY);
+  ctx.lineTo(bx - bw/2 + inset + 8, botY);
+  ctx.quadraticCurveTo(bx - bw/2 + inset, botY, bx - bw/2 + inset, botY - 8);
+  ctx.closePath();
+  ctx.fillStyle = '#dca566';
   ctx.fill();
-  ctx.globalAlpha = 1;
-
-  // 箱本体
-  const boxGrad = ctx.createLinearGradient(bx-bw/2, by-bh/2, bx+bw/2, by+bh/2);
-  boxGrad.addColorStop(0, '#ffe4f0');
-  boxGrad.addColorStop(0.5, '#ffcce4');
-  boxGrad.addColorStop(1, '#f4a7c3');
-  ctx.fillStyle = boxGrad;
-  ctx.strokeStyle = '#e8527a';
-  ctx.lineWidth = 2.5;
-  ctx.shadowColor = 'rgba(244,167,195,0.4)';
-  ctx.shadowBlur = 10;
-  ctx.beginPath();
-  ctx.roundRect(bx-bw/2, by-bh/2, bw, bh, 10);
-  ctx.fill(); ctx.stroke();
-  ctx.shadowBlur = 0;
-
-  // 箱のふた（上部）
-  const lidGrad = ctx.createLinearGradient(bx-bw/2, by-bh/2-10, bx+bw/2, by-bh/2+6);
-  lidGrad.addColorStop(0, '#fff0f8');
-  lidGrad.addColorStop(1, '#f4a7c3');
-  ctx.fillStyle = lidGrad;
-  ctx.strokeStyle = '#e8527a';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(bx-bw/2-3, by-bh/2-12, bw+6, 16, 5);
-  ctx.fill(); ctx.stroke();
-
-  // リボン（縦）
-  ctx.fillStyle = '#e8527a';
-  ctx.fillRect(bx-4, by-bh/2-12, 8, bh+12);
-
-  // リボン（横）
-  ctx.fillRect(bx-bw/2, by-bh/2+8, bw, 6);
-
-  // リボンの結び目
-  ctx.fillStyle = '#ff80a8';
-  ctx.strokeStyle = '#e8527a';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.arc(bx, by-bh/2-4, 7, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-
-  // 箱の中のキャラがちらっと見える
-  ctx.globalAlpha = 0.6;
-  ctx.font = '18px serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('🐾', bx-12, by+8);
-  ctx.fillText('✨', bx+10, by-4);
-  ctx.globalAlpha = 1;
+  ctx.clip();
+  // あみ目：横の編み込みと、ずらした縦の編み込み
+  ctx.strokeStyle = '#b5793c'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  for(let row = 0, yy = topY + 8; yy < botY; row++, yy += 9){
+    ctx.beginPath(); ctx.moveTo(bx - bw/2, yy); ctx.lineTo(bx + bw/2, yy); ctx.stroke();
+    for(let xx = bx - bw/2 + (row%2 ? 6 : 0); xx < bx + bw/2; xx += 12){
+      ctx.beginPath(); ctx.moveTo(xx, yy - 8); ctx.lineTo(xx, yy); ctx.stroke();
+    }
+  }
+  ctx.restore();
+  // ふち（太い編みの帯）
+  ctx.fillStyle = '#b5793c';
+  ctx.beginPath(); ctx.roundRect(bx - bw/2 - 3, ty + 1, bw + 6, 11, 5); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  ctx.beginPath(); ctx.roundRect(bx - bw/2 + 3, ty + 3, bw - 6, 3, 2); ctx.fill();
 
   ctx.restore();
 }
 
+// ===== クレーン =====
 function drawCrane(){
   const cx = crane.x;
-  const railY = 62;           // UIバーの下（UIが約50px）
-  const armBaseY = railY + 22;
+  const railY = RAIL_Y;
+  const armBaseY = ARM_BASE_Y;
   const armTipY  = armBaseY + crane.armY;
 
   ctx.save();
 
   // ===== レール =====
-  const railGrad = ctx.createLinearGradient(0, railY-6, 0, railY+6);
-  railGrad.addColorStop(0, '#f8d0e8');
-  railGrad.addColorStop(0.5, '#ffffff');
-  railGrad.addColorStop(1, '#e8a0c0');
-  ctx.fillStyle = railGrad;
-  ctx.strokeStyle = '#d888b0';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.roundRect(20, railY-6, W-40, 12, 6);
-  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#e9b3cc';
+  ctx.beginPath(); ctx.roundRect(16, railY-5, W-32, 10, 5); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.beginPath(); ctx.roundRect(22, railY-3, W-44, 3, 2); ctx.fill();
 
-  // レールのネジ
-  for(let rx=60; rx<W-40; rx+=80){
-    ctx.fillStyle = '#f4c0d8';
-    ctx.beginPath(); ctx.arc(rx, railY, 4, 0, Math.PI*2); ctx.fill();
-    ctx.fillStyle = '#c07090';
-    ctx.beginPath(); ctx.arc(rx, railY, 2, 0, Math.PI*2); ctx.fill();
-  }
-
-  // ===== クレーン本体 =====
-  const bw = 40, bh = 26;
-  const bodyGrad = ctx.createLinearGradient(cx-bw/2, armBaseY-bh, cx+bw/2, armBaseY);
-  bodyGrad.addColorStop(0, '#fff0f8');
-  bodyGrad.addColorStop(1, '#f4a7c3');
-  ctx.shadowColor = 'rgba(244,167,195,0.5)';
-  ctx.shadowBlur = 8;
-  ctx.fillStyle = bodyGrad;
-  ctx.strokeStyle = '#e8527a';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(cx-bw/2, armBaseY-bh, bw, bh, 7);
-  ctx.fill(); ctx.stroke();
-  ctx.shadowBlur = 0;
-
-  // 点滅ライト
-  const blinkOn = Math.floor(elapsed/16)%2===0;
-  ctx.fillStyle = blinkOn ? '#ff4080' : '#ffb0cc';
-  ctx.beginPath(); ctx.arc(cx, armBaseY-bh*0.55, 4.5, 0, Math.PI*2); ctx.fill();
+  // ===== 台車（レールを走る） =====
+  ctx.fillStyle = '#c9789d';
+  ctx.beginPath(); ctx.roundRect(cx-20, railY-11, 40, 22, 6); ctx.fill();
+  ctx.fillStyle = '#fff4f8';
+  ctx.beginPath(); ctx.arc(cx-10, railY, 4, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx+10, railY, 4, 0, Math.PI*2); ctx.fill();
 
   // ===== ワイヤー =====
-  ctx.strokeStyle = '#c080a8';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([5, 3]);
-  ctx.beginPath();
-  ctx.moveTo(cx, armBaseY);
-  ctx.lineTo(cx, armTipY - 8);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  const hubY = armTipY - 14;
+  ctx.strokeStyle = '#8f5a78'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(cx, railY+11); ctx.lineTo(cx, hubY); ctx.stroke();
 
-  // ===== つめ =====
-  const openAng  = crane.armOpenAng;
-  const clawSize = 18;
-  const spread   = 12 + openAng * 16;
-
-  [[-1, -1], [1, 1]].forEach(([side, rotDir]) => {
-    ctx.save();
-    ctx.translate(cx + side * spread * 0.5, armTipY);
-    ctx.rotate(rotDir * (0.25 + openAng * 0.45));
-    const cg = ctx.createLinearGradient(-3, -clawSize, 3, 0);
-    cg.addColorStop(0, '#f4a7c3');
-    cg.addColorStop(1, '#e8527a');
-    ctx.fillStyle = cg;
-    ctx.strokeStyle = '#c04060';
-    ctx.lineWidth = 1.8;
+  // ===== つめ（左右のうでが曲がって、先がとじる） =====
+  const o = crane.armOpenAng;
+  const tipX = 26 + o*20;       // 先のはし：閉じるとキャラの横、開くと外へ
+  const tipDy = 34 - o*4;
+  const ctrlX = 36 - o*6;       // うでのふくらみ
+  ctx.strokeStyle = '#e0608a'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  [-1, 1].forEach(side => {
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(side * -5, -clawSize);
-    ctx.lineTo(side * 5, -clawSize * 0.65);
-    ctx.lineTo(side * 7, clawSize * 0.28);
-    ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    ctx.restore();
+    ctx.moveTo(cx, hubY);
+    ctx.quadraticCurveTo(cx + side*ctrlX, hubY + 8, cx + side*tipX, hubY + tipDy);
+    ctx.stroke();
   });
+  // 付け根
+  ctx.fillStyle = '#c9789d';
+  ctx.beginPath(); ctx.roundRect(cx-9, hubY-7, 18, 12, 4); ctx.fill();
 
-  // ===== 掴んでいるキャラ =====
+  // ===== つかんでいるもの（つかんだあと〜リリースまで） =====
   const isHolding = crane.heldImgKey &&
-    (crane.state === CRANE_STATES.DESCEND ||
-     crane.state === CRANE_STATES.GRAB ||
-     crane.state === CRANE_STATES.ASCEND ||
-     crane.state === CRANE_STATES.TO_DROP);
+    (crane.state === CRANE_STATES.ASCEND ||
+     crane.state === CRANE_STATES.TO_DROP ||
+     crane.state === CRANE_STATES.OPEN);
   if(isHolding){
-    const wobble = Math.sin(elapsed * 0.06) * 0.07;
-    drawCharImg(cx, armTipY + CHAR_R*0.7, crane.heldImgKey, wobble, 1, 1);
+    // 動いているときは、ぶら下がって少しゆれる
+    const sway = crane.state === CRANE_STATES.TO_DROP
+      ? Math.sin(crane.stateTimer*0.2) * 0.07 * (1 - ease(Math.min(1, crane.stateTimer/crane.dur)))
+      : 0;
+    drawItem(cx, armTipY + CHAR_R*0.7, crane.heldImgKey, sway, 1, 1);
   }
 
   ctx.restore();
@@ -388,6 +450,23 @@ function showFloat(x,y,text){
   el.style.left=(x-16)+'px'; el.style.top=(y-16)+'px';
   document.body.appendChild(el);
   setTimeout(()=>el.remove(),900);
+}
+
+// ===== 爆弾の爆発：積んだキャラが全部はじけ飛ぶ =====
+function explode(x,y){
+  for(const s of stacked){
+    if(s.fallen) continue;
+    const dx=s.x-x, dy=s.y-y, d=Math.hypot(dx,dy)||1;
+    const sp=9+Math.random()*5;
+    flyers.push({x:s.x,y:s.y,vx:dx/d*sp+(Math.random()-0.5)*4,vy:dy/d*sp-9-Math.random()*4,
+                 ang:s.angle,av:(Math.random()-0.5)*0.6,key:s.imgKey});
+  }
+  stacked=[];
+  score=0; document.getElementById('scoreDisplay').textContent='0';
+  for(let i=0;i<4;i++) spawnParticles(x,y,['#ff7a3d','#ffd54a','#ff5a5a','#fff3b0'][i],10);
+  blast={x,y,life:22,maxLife:22};
+  shake=16; Sound.boom();
+  showFloat(x,y-50,'ドカーン！');
 }
 
 let warnTO=null;
@@ -575,6 +654,7 @@ function gameLoop(){
     // お皿に着地
     if(f.vy>0 && f.y+CHAR_R>plateTop-2 && f.y<plate.y+PLATE_H/2+4
        && f.x>plate.left-CHAR_R*0.4 && f.x<plate.right+CHAR_R*0.4){
+      if(f.imgKey==='bomb'){ explode(f.x,plateTop-10); f.active=false; return false; }
       // 縁の外に落ちそうなら内側に補正
       let lx=f.x;
       lx=Math.max(plate.innerLeft+CHAR_R, Math.min(plate.innerRight-CHAR_R, lx));
@@ -590,9 +670,9 @@ function gameLoop(){
       }
       const ns=new Stacked(lx,plateTop-CHAR_R,f.imgKey,plate.vx*0.04,f.vy*-BOUNCE);
       stacked.push(ns);
-      score++; document.getElementById('scoreDisplay').textContent=score;
+      score++; document.getElementById('scoreDisplay').textContent=score; Sound.catchSe();
       spawnParticles(f.x,plateTop,'#f4a7c3',8);
-      showFloat(f.x,plateTop-30,'+1 🐾');
+      showFloat(f.x,plateTop-30,'+1');
       f.active=false; return false;
     }
 
@@ -602,6 +682,7 @@ function gameLoop(){
       const dx=f.x-s.x, dy=f.y-s.y;
       const dist=Math.sqrt(dx*dx+dy*dy);
       if(dist<CHAR_R*1.65&&f.vy>0&&dy<0){
+        if(f.imgKey==='bomb'){ explode(f.x,s.y-CHAR_R); f.active=false; return false; }
         // 着地X位置：同じ高さのキャラと被らないよう補正
         let lx=f.x;
         const landY=s.y-CHAR_R*1.7;
@@ -615,9 +696,9 @@ function gameLoop(){
         }
         const ns=new Stacked(lx,landY,f.imgKey,plate.vx*0.03+(Math.random()-0.5)*0.15,f.vy*-BOUNCE);
         stacked.push(ns);
-        score++; document.getElementById('scoreDisplay').textContent=score;
+        score++; document.getElementById('scoreDisplay').textContent=score; Sound.catchSe();
         spawnParticles(f.x,s.y-CHAR_R,'#f7c87e',8);
-        showFloat(f.x,s.y-CHAR_R-30,'+1 🐾');
+        showFloat(f.x,s.y-CHAR_R-30,'+1');
         f.active=false; return false;
       }
     }
@@ -628,12 +709,21 @@ function gameLoop(){
 
   physicsStep();
 
+  flyers=flyers.filter(q=>{
+    q.x+=q.vx; q.y+=q.vy; q.vy+=0.45; q.ang+=q.av;
+    return q.y<H+140 && q.x>-140 && q.x<W+140;
+  });
+  if(blast){ blast.life--; if(blast.life<=0) blast=null; }
+  shake*=0.86; if(shake<0.4) shake=0;
+
   particles=particles.filter(p=>{
     p.x+=p.vx; p.y+=p.vy; p.vy+=0.18; p.vx*=0.93; p.life--;
     return p.life>0;
   });
 
   ctx.clearRect(0,0,W,H);
+  ctx.save();
+  if(shake) ctx.translate((Math.random()-0.5)*shake,(Math.random()-0.5)*shake);
   drawBackground();
   drawToyBox();
   drawCrane();
@@ -652,7 +742,7 @@ function gameLoop(){
     ctx.save(); ctx.globalAlpha=0.07*Math.max(0,1-dist/(H*0.8));
     ctx.fillStyle='#b06080';
     ctx.beginPath(); ctx.ellipse(f.x,shadowY,CHAR_R*0.6,4,0,0,Math.PI*2); ctx.fill(); ctx.restore();
-    drawCharImg(f.x,f.y,f.imgKey,f.angle,1,1);
+    drawItem(f.x,f.y,f.imgKey,f.angle,1,1);
   }
 
   drawPlate();
@@ -661,6 +751,21 @@ function gameLoop(){
     if(s.fallen) continue;
     drawCharImg(s.x,s.y,s.imgKey,s.angle,1,s.landAnim);
   }
+
+  // はじけ飛ぶキャラ
+  for(const q of flyers) drawCharImg(q.x,q.y,q.key,q.ang,1,1);
+
+  // 爆発の光（広がりながら消える）
+  if(blast){
+    const k=1-blast.life/blast.maxLife;
+    ctx.save(); ctx.globalAlpha=(1-k)*0.85;
+    ctx.fillStyle='#fff3b0';
+    ctx.beginPath(); ctx.arc(blast.x,blast.y,30+k*150,0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha=(1-k)*0.8; ctx.fillStyle='#ff9a4a';
+    ctx.beginPath(); ctx.arc(blast.x,blast.y,18+k*90,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
 
   // タイマーバー
   const barW=(timeLeft/30)*W;
@@ -687,24 +792,29 @@ function startTimer(){
 function startGame(){
   score=0; elapsed=0; spawnTimer=0;
   plate.x=W/2; plate.y=getPlateY(); plate.vx=0; plate.prevVx=0;
-  fallings=[]; stacked=[]; particles=[];
-  crane.x=getBoxX(); crane.armY=0; crane.armOpenAng=1;
-  crane.state=CRANE_STATES.TO_BOX; crane.stateTimer=0; crane.heldImgKey=null;
+  fallings=[]; stacked=[]; particles=[]; flyers=[]; blast=null; shake=0;
+  itemCount=0; sinceBomb=0;
+  crane.x=getBoxX(); crane.armY=0; crane.armOpenAng=1; crane.heldImgKey=null; crane.released=false;
+  enterCrane(CRANE_STATES.TO_BOX,1);
   document.getElementById('scoreDisplay').textContent='0';
   document.getElementById('overlay').style.display='none';
   document.getElementById('warningMsg').style.display='none';
   gameRunning=true;
+  document.body.classList.add('playing'); updateSoundBtn();
+  Sound.startBgm();
   startTimer(); gameLoop();
 }
 
 function endGame(){
   gameRunning=false; cancelAnimationFrame(animId); clearInterval(timerInterval);
+  document.body.classList.remove('playing'); Sound.stopBgm(); Sound.endSe();
   if(score>highScore) highScore=score;
   document.getElementById('highScoreDisplay').textContent=highScore;
   document.getElementById('finalScore').textContent=score;
   document.getElementById('highScoreResult').textContent=`ベスト: ${highScore}匹`;
-  const emoji=score>=12?'🎊':score>=6?'🌸':score>=3?'🐾':'😴';
-  document.getElementById('resultChar').textContent=emoji;
+  // 点数が高いほど、あとの番号のキャラが出てくる
+  const ci=Math.min(CHAR_KEYS.length-1,Math.floor(score/3));
+  document.getElementById('resultChar').src=CHAR_IMAGES[CHAR_KEYS[ci]];
   document.getElementById('startPanel').style.display='none';
   document.getElementById('resultPanel').style.display='';
   document.getElementById('overlay').style.display='flex';
@@ -727,3 +837,13 @@ document.getElementById('retryBtn').addEventListener('click',()=>{document.getEl
 resize(); plate.y=getPlateY();
 crane.x = typeof getBoxX === 'function' ? getBoxX() : W-54;
 drawBackground(); drawToyBox(); drawCrane(); drawPlate();
+
+// ===== スタート画面のキャラ・やめる・おと =====
+document.getElementById('startChar').src = CHAR_IMAGES[CHAR_KEYS[0]];
+function updateSoundBtn(){ document.getElementById('soundBtn').textContent = Sound.isOn() ? 'おと ON' : 'おと OFF'; }
+document.getElementById('soundBtn').addEventListener('click',()=>{ Sound.toggle(); updateSoundBtn(); });
+document.getElementById('quitBtn').addEventListener('click',()=>{
+  gameRunning=false; cancelAnimationFrame(animId); clearInterval(timerInterval); Sound.stopBgm();
+  location.href='../';
+});
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) Sound.pause(); else Sound.resume(); });

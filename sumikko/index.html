@@ -4,31 +4,35 @@
 <script>/* github.io で開かれたときは Cloudflare の同じページへ移動 */ if (location.hostname === "fukurose-jun02.github.io") location.replace("https://my-games.fukuchan-app.workers.dev" + location.pathname.replace(/^\/my-games/, "") + location.search + location.hash);</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>🐾 すみっコつみつみ！</title>
+<title>すみっコつみつみ！</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="ui">
-  <div class="ui-box">🐾 <span id="scoreDisplay">0</span>匹</div>
-  <div class="ui-box" id="timerDisplay">⏱ <span id="timerVal">30</span></div>
-  <div class="ui-box">🏆 <span id="highScoreDisplay">0</span></div>
+  <div class="ui-box"><span id="scoreDisplay">0</span>匹</div>
+  <div class="ui-box" id="timerDisplay">のこり <span id="timerVal">30</span></div>
+  <div class="ui-box">ベスト <span id="highScoreDisplay">0</span></div>
 </div>
-<div id="warningMsg">⚠️ 落ちそう！</div>
+<div id="warningMsg">落ちそう！</div>
+<button class="side-btn" id="quitBtn">× やめる</button>
+<button class="side-btn" id="soundBtn">おと ON</button>
 <canvas id="gameCanvas"></canvas>
 <div id="overlay">
   <div class="panel" id="startPanel">
-    <span class="char-preview">🐾</span>
+    <img class="char-preview" id="startChar" alt="">
     <h1>すみっコつみつみ！</h1>
-    <div class="sub">すみっコが落ちてくるよ！<br>ゆびでお皿をうごかして<br>そーっとキャッチして<br>たくさん積み上げよう！🍽️<br><strong>30びょう</strong>でなんびき乗せられるかな？</div>
-    <button class="btn" id="startBtn">▶ はじめる</button>
+    <div class="sub">すみっコが落ちてくるよ！<br>ゆびでお皿をうごかして<br>そーっとキャッチして<br>たくさん積み上げよう！<br><strong>30びょう</strong>でなんびき乗せられるかな？</div>
+    <button class="btn" id="startBtn">はじめる</button>
+    <div class="version">v1.1.0</div>
   </div>
   <div class="panel" id="resultPanel" style="display:none">
-    <span class="char-preview" id="resultChar">🎉</span>
+    <img class="char-preview" id="resultChar" alt="">
     <div class="score-label">乗せられたすみっコ</div>
     <div class="big-score" id="finalScore">0</div>
     <div class="score-label">匹</div>
     <div class="high-score" id="highScoreResult">ベスト: 0匹</div>
-    <button class="btn" id="retryBtn">🔄 もういちど</button>
+    <button class="btn" id="retryBtn">もういちど</button>
+    <a class="quit-link" href="../">やめる</a>
   </div>
 </div>
 
