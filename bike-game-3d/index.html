@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<script>/* github.io で開かれたときは Cloudflare の同じページへ移動 */ if (location.hostname === "fukurose-jun02.github.io") location.replace("https://my-games.fukuchan-app.workers.dev" + location.pathname.replace(/^\/my-games/, "") + location.search + location.hash);</script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>デリソバ3D（試作）</title>
+<style>
+html, body { margin: 0; height: 100%; background: #1d130c; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+#unity-canvas { position: fixed; left: 50%; top: 0; transform: translateX(-50%); height: 100%; width: min(100vw, 56vh); display: block; background: #fa793e; }
+#loading { position: fixed; left: 0; right: 0; top: 45%; text-align: center; color: #fff3cf; font: 900 20px sans-serif; }
+#bar { width: 60%; height: 8px; margin: 12px auto 0; background: #3a1a08; }
+#bar div { height: 100%; width: 0; background: #ffd95a; }
+</style>
+</head>
+<body>
+<canvas id="unity-canvas" tabindex="-1"></canvas>
+<div id="loading">よみこみ中…<div id="bar"><div id="fill"></div></div></div>
+<script src="Build/WebGL.loader.js"></script>
+<script>
+createUnityInstance(document.querySelector("#unity-canvas"), {
+  dataUrl: "Build/WebGL.data", frameworkUrl: "Build/WebGL.framework.js", codeUrl: "Build/WebGL.wasm",
+  streamingAssetsUrl: "StreamingAssets", companyName: "my-games", productName: "DeliSoba3D", productVersion: "0.1.0",
+  devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2)
+}, function (p) { document.getElementById("fill").style.width = (p * 100) + "%"; })
+.then(function () { document.getElementById("loading").style.display = "none"; })
+.catch(function (m) { document.getElementById("loading").textContent = "エラー: " + m; });
+</script>
+</body>
+</html>
